@@ -376,6 +376,17 @@ export type PaymentStatus =
   | "FAILED"
   | "REFUNDED";
 
+export interface AdminMessageUsageResponse {
+  userId: number;
+  name: string;
+  email: string;
+  plan: PlanType | null;
+  today: number;
+  last7Days: number;
+  last30Days: number;
+  total: number;
+}
+
 export interface AdminUserResponse {
   id: number;
   name: string;
@@ -692,6 +703,10 @@ export const api = {
 
   getAdminUsers(token: string) {
     return request<AdminUserResponse[]>("/admin/users", { token });
+  },
+
+  getAdminMessageUsage(token: string) {
+    return request<AdminMessageUsageResponse[]>("/admin/message-usage", { token });
   },
 
   getAdminUser(token: string, id: number) {
