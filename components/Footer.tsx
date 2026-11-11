@@ -55,6 +55,8 @@ export default function Footer() {
               <li>Solo para mayores de 18 años</li>
               <li>Plataforma privada y segura</li>
               <li>Personajes ficticios, no personas reales</li>
+              <li><Link href="/privacidad" className="hover:text-cyan-300">Política de privacidad</Link></li>
+              <li><Link href="/eliminar-cuenta" className="hover:text-cyan-300">Eliminar cuenta</Link></li>
               <li>
                 Soporte:{" "}
                 <a href={`mailto:${SUPPORT_EMAIL}`} className="text-slate-300 hover:text-cyan-300">
