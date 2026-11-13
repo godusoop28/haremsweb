@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError, type AdminMessageUsageResponse, type PlanType } from "@/lib/api";
+import UserChatsModal, { type ChatsModalUser } from "@/components/admin/UserChatsModal";
 
 type Period = "today" | "last7Days" | "last30Days" | "total";
 
@@ -29,6 +30,7 @@ export default function AdminMessagesPage() {
   const [hideZero, setHideZero] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [chatsUser, setChatsUser] = useState<ChatsModalUser | null>(null);
 
   const fetchUsage = useCallback(() => {
     if (!token) return;
@@ -150,6 +152,7 @@ export default function AdminMessagesPage() {
                   {period === p.key ? " ↓" : ""}
                 </th>
               ))}
+              <th className="p-3 text-right">Chats</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
@@ -168,18 +171,28 @@ export default function AdminMessagesPage() {
                     {r[p.key].toLocaleString("es-MX")}
                   </td>
                 ))}
+                <td className="p-3 text-right">
+                  <button
+                    type="button"
+                    disabled={r.total === 0}
+                    onClick={() => setChatsUser({ id: r.userId, name: r.name, email: r.email })}
+                    className="text-cyan-300 underline underline-offset-2 hover:text-cyan-200 disabled:cursor-not-allowed disabled:text-slate-600 disabled:no-underline"
+                  >
+                    Ver chats
+                  </button>
+                </td>
               </tr>
             ))}
             {loading && (
               <tr>
-                <td colSpan={6} className="p-6 text-center text-slate-400">
+                <td colSpan={7} className="p-6 text-center text-slate-400">
                   Cargando…
                 </td>
               </tr>
             )}
             {!loading && filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="p-6 text-center text-slate-400">
+                <td colSpan={7} className="p-6 text-center text-slate-400">
                   Sin usuarios con mensajes en este periodo.
                 </td>
               </tr>
@@ -196,11 +209,14 @@ export default function AdminMessagesPage() {
                     {totals[p.key].toLocaleString("es-MX")}
                   </td>
                 ))}
+                <td />
               </tr>
             </tfoot>
           )}
         </table>
       </div>
+
+      {chatsUser && <UserChatsModal user={chatsUser} onClose={() => setChatsUser(null)} />}
     </div>
   );
 }

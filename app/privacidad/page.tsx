@@ -32,6 +32,10 @@ export default function PrivacidadPage() {
         <li>Generar las conversaciones y las imágenes que pides, y mantener tu historial.</li>
         <li>Gestionar planes, créditos y pagos, y aplicar los límites de cada plan.</li>
         <li>Prevenir abusos, resolver fallas y mejorar el servicio.</li>
+        <li>
+          Revisar conversaciones: personal autorizado de HAREMS puede leer el historial de chats para moderar
+          contenido, atender reportes y mejorar la calidad de las respuestas de los personajes.
+        </li>
       </ul>
       <p>No vendemos tus datos personales.</p>
 

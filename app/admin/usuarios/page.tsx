@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError, type AdminUserResponse, type PlanType, type Role } from "@/lib/api";
+import UserChatsModal from "@/components/admin/UserChatsModal";
 
 const planLabels: Record<PlanType, string> = {
   FREE: "Gratis",
@@ -115,6 +116,7 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [chatsUser, setChatsUser] = useState<AdminUserResponse | null>(null);
 
   function loadUsers() {
     if (!token) return;
@@ -266,7 +268,13 @@ export default function AdminUsersPage() {
                   <td className="p-3 text-xs text-slate-500">
                     {new Date(u.createdAt).toLocaleDateString("es-MX")}
                   </td>
-                  <td className="p-3 text-right">
+                  <td className="space-x-3 whitespace-nowrap p-3 text-right">
+                    <button
+                      onClick={() => setChatsUser(u)}
+                      className="text-xs text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
+                    >
+                      Ver chats
+                    </button>
                     <button
                       disabled={disabled || isSelf || !u.active}
                       onClick={() => handleDelete(u.id, u.email)}
@@ -288,6 +296,8 @@ export default function AdminUsersPage() {
           </tbody>
         </table>
       </div>
+
+      {chatsUser && <UserChatsModal user={chatsUser} onClose={() => setChatsUser(null)} />}
     </div>
   );
 }
