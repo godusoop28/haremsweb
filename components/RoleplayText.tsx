@@ -23,7 +23,10 @@ function parseSegments(paragraph: string): Segment[] {
   }
   if (last < paragraph.length) {
     const rest = paragraph.slice(last);
-    const open = rest.indexOf("*");
+    // Solo un asterisco que ABRE una palabra ("*Victoria aparta…") cuenta como acción truncada;
+    // uno pegado a texto previo ("5* para ti") sigue siendo texto normal.
+    const opener = /(^|\s)\*(?=[^\s*])/.exec(rest);
+    const open = opener ? opener.index + opener[1].length : -1;
     if (open >= 0 && rest.slice(open + 1).replace(/\*/g, "").trim().length > 0) {
       segments.push({ kind: "speech", text: rest.slice(0, open) });
       segments.push({ kind: "action", text: rest.slice(open + 1).replace(/\*/g, "").trim() });
