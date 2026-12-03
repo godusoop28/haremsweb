@@ -238,6 +238,12 @@ export interface PlanInfoResponse {
   imageLimitPeriod: ImageLimitPeriod;
   maxAdultLevel: AdultLevel | null;
   durationDays: number | null;
+  /**
+   * Tope de mensajes por cuenta por periodo (PREMIUM 1200, VIP 2100). null NO significa ilimitado:
+   * FREE usa su límite gratis por personaje y TRIAL_3_DAYS no tiene tope. Opcional por si la API
+   * desplegada todavía no lo envía.
+   */
+  messagesPerPeriod?: number | null;
 }
 
 export interface PayPalSubscriptionResponse {

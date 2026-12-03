@@ -26,6 +26,8 @@ export default function PricingSection() {
   // fetch falla o todavía no llegó, se muestra el precio estático de lib/data.ts como fallback.
   const [livePrices, setLivePrices] = useState<Partial<Record<PlanType, string>> | null>(null);
   const [liveOriginalPrices, setLiveOriginalPrices] = useState<Partial<Record<PlanType, string>>>({});
+  // Tope de mensajes por periodo en vivo (GET /plans → messagesPerPeriod); si no llega se usa el texto de lib/data.ts.
+  const [liveMessageLimits, setLiveMessageLimits] = useState<Partial<Record<PlanType, number>>>({});
   // Cambio de plan entre pagados (PREMIUM<->VIP) — usa revise sobre la suscripción existente en
   // vez de /checkout, que crearía una segunda suscripción de PayPal en paralelo y cobraría doble.
   const [revisingPlan, setRevisingPlan] = useState<PlanType | null>(null);
@@ -57,14 +59,19 @@ export default function PricingSection() {
       .then((remotePlans) => {
         const map: Partial<Record<PlanType, string>> = {};
         const originalMap: Partial<Record<PlanType, string>> = {};
+        const messagesMap: Partial<Record<PlanType, number>> = {};
         remotePlans.forEach((p) => {
           map[p.plan] = formatMxn(p.priceMxn);
           if (p.originalPriceMxn != null) {
             originalMap[p.plan] = formatMxn(p.originalPriceMxn);
           }
+          if (p.messagesPerPeriod != null) {
+            messagesMap[p.plan] = p.messagesPerPeriod;
+          }
         });
         setLivePrices(map);
         setLiveOriginalPrices(originalMap);
+        setLiveMessageLimits(messagesMap);
       })
       .catch(() => {});
   }, []);
@@ -136,7 +143,13 @@ export default function PricingSection() {
                 <p className="mt-3 text-sm text-slate-400">{plan.description}</p>
 
                 <ul className="mt-6 flex-1 space-y-3">
-                  {plan.features.map((feature) => {
+                  {plan.features.map((staticFeature) => {
+                    // El beneficio de mensajes se reconstruye con el tope en vivo del backend si llegó.
+                    const liveLimit = liveMessageLimits[userPlanKey as PlanType];
+                    const feature =
+                      plan.messagesFeature && liveLimit != null && staticFeature.includes("mensajes mensuales")
+                        ? plan.messagesFeature(liveLimit)
+                        : staticFeature;
                     const accent = plan.accentFeatures?.includes(feature) ?? false;
                     return (
                     <li

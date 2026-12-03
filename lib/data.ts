@@ -673,6 +673,11 @@ export interface Plan {
   features: string[];
   /** Beneficios de `features` que se resaltan visualmente en la tarjeta (p. ej. el descuento VIP). */
   accentFeatures?: string[];
+  /**
+   * Arma el texto del beneficio de mensajes por periodo. PricingSection lo reconstruye con el valor
+   * en vivo de GET /plans (messagesPerPeriod) para que la tarjeta no se desincronice del backend.
+   */
+  messagesFeature?: (limit: number) => string;
   highlighted: boolean;
 }
 
@@ -705,7 +710,25 @@ export const FREE_TRIAL_NAMES_TEXT =
  * Descuento VIP en créditos de imagen que se anuncia en la web. El descuento real lo calcula y
  * cobra el backend (ExtraCreditPackage.VIP_DISCOUNT_MULTIPLIER); si se cambia allá, actualizar aquí.
  */
-export const VIP_IMAGE_CREDIT_DISCOUNT_PERCENT = 10;
+export const VIP_IMAGE_CREDIT_DISCOUNT_PERCENT = 15;
+
+/**
+ * Tope de mensajes por cuenta (todas las chicas juntas) por periodo de 30 días. El límite real lo
+ * aplica el backend (PlanBenefits.messagesPerPeriodFor) y se expone en GET /plans (messagesPerPeriod);
+ * estos valores son solo el fallback de los textos mientras carga o si el fetch falla.
+ */
+export const PREMIUM_MESSAGES_PER_PERIOD = 1200;
+export const VIP_MESSAGES_PER_PERIOD = 2100;
+
+/**
+ * 1200 -> "1,200" (separador de miles es-MX). Formato fijo en vez de toLocaleString para que el
+ * HTML del servidor y el del navegador coincidan siempre (sin errores de hidratación).
+ */
+export function formatMessageCount(n: number): string {
+  return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+const paidMessagesFeature = (limit: number) => `Hasta ${formatMessageCount(limit)} mensajes mensuales (todas las chicas)`;
 
 export const plans: Plan[] = [
   {
@@ -746,11 +769,12 @@ export const plans: Plan[] = [
     description: "Acceso mensual Premium a HAREMS con personajes premium.",
     features: [
       "16 personajes desbloqueados",
-      "Hasta 980 mensajes mensuales (todas las chicas)",
+      paidMessagesFeature(PREMIUM_MESSAGES_PER_PERIOD),
       "15 imágenes por semana",
       "Imágenes Normal y Sin ropa",
       "Compra de créditos extra disponible",
     ],
+    messagesFeature: paidMessagesFeature,
     highlighted: true,
   },
   {
@@ -762,12 +786,13 @@ export const plans: Plan[] = [
     description: "Lo máximo. Incluye Victoria Hale y más imágenes por semana.",
     features: [
       "Todo lo de Premium incluido",
-      "Hasta 2000 mensajes mensuales (más del doble que Premium)",
+      paidMessagesFeature(VIP_MESSAGES_PER_PERIOD),
       "Victoria Hale desbloqueada",
       "30 imágenes por semana",
       `${VIP_IMAGE_CREDIT_DISCOUNT_PERCENT}% de descuento en créditos de imagen`,
     ],
     accentFeatures: [`${VIP_IMAGE_CREDIT_DISCOUNT_PERCENT}% de descuento en créditos de imagen`],
+    messagesFeature: paidMessagesFeature,
     highlighted: false,
   },
 ];

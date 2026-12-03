@@ -12,7 +12,14 @@ import PremiumBadge from "@/components/PremiumBadge";
 import RoleplayText from "@/components/RoleplayText";
 import AiMessageCard from "@/components/AiMessageCard";
 import UpgradeModal from "@/components/UpgradeModal";
-import { characters, FREE_TRIAL_NAMES_TEXT, VIP_IMAGE_CREDIT_DISCOUNT_PERCENT } from "@/lib/data";
+import {
+  characters,
+  formatMessageCount,
+  FREE_TRIAL_NAMES_TEXT,
+  PREMIUM_MESSAGES_PER_PERIOD,
+  VIP_IMAGE_CREDIT_DISCOUNT_PERCENT,
+  VIP_MESSAGES_PER_PERIOD,
+} from "@/lib/data";
 import { canAccessType } from "@/lib/access";
 import { useRemoteCharacters } from "@/lib/useCharacters";
 import {
@@ -405,7 +412,7 @@ export default function ChatClient({ initialId }: { initialId: string }) {
             title: "Límite mensual alcanzado",
             message: err.message,
             benefits: [
-              "Hasta 2000 mensajes mensuales (vs. 980 en Premium)",
+              `Hasta ${formatMessageCount(VIP_MESSAGES_PER_PERIOD)} mensajes mensuales (vs. ${formatMessageCount(PREMIUM_MESSAGES_PER_PERIOD)} en Premium)`,
               "Imágenes explícitas incluidas",
               `${VIP_IMAGE_CREDIT_DISCOUNT_PERCENT}% de descuento en créditos de imagen`,
             ],
@@ -591,7 +598,7 @@ export default function ChatClient({ initialId }: { initialId: string }) {
       setUpgradeModal({
         title: `${characterName.split(" ")[0]} está disponible con plan`,
         message: `La prueba gratuita incluye a ${FREE_TRIAL_NAMES_TEXT}. Elige un plan para conversar con ${characterName.split(" ")[0]}.`,
-        benefits: ["16 personajes desbloqueados", "Hasta 2000 mensajes mensuales con VIP", "Fotos de tus personajes"],
+        benefits: ["16 personajes desbloqueados", `Hasta ${formatMessageCount(VIP_MESSAGES_PER_PERIOD)} mensajes mensuales con VIP`, "Fotos de tus personajes"],
         ctaLabel: "Ver planes",
         ctaHref: "/planes",
       });

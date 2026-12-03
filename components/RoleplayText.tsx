@@ -2,8 +2,15 @@ import { Fragment } from "react";
 
 type Segment = { kind: "action" | "speech"; text: string };
 
-// Parte un párrafo en acciones (*entre asteriscos*) y diálogo. Un asterisco sin cerrar
-// se trata como texto normal para no dejar media frase en cursiva.
+// Algunos modelos escapan los delimitadores como Markdown (\* o \") o usan **negritas** para la
+// acción. Se normalizan solo para pintar: el texto guardado (y el que se copia) no cambia.
+function normalizeDelimiters(text: string): string {
+  return text.replace(/\\\*/g, "*").replace(/\\"/g, '"').replace(/\*\*([^*]+)\*\*/g, "*$1*");
+}
+
+// Parte un párrafo en acciones (*entre asteriscos*) y diálogo. Si al final queda un asterisco
+// sin cerrar (respuesta cortada a media acción, "*se acerca despacio"), lo que sigue se pinta
+// como acción; un asterisco suelto sin texto detrás se descarta.
 function parseSegments(paragraph: string): Segment[] {
   const segments: Segment[] = [];
   const regex = /\*([^*]+)\*/g;
@@ -14,7 +21,16 @@ function parseSegments(paragraph: string): Segment[] {
     segments.push({ kind: "action", text: match[1].trim() });
     last = match.index + match[0].length;
   }
-  if (last < paragraph.length) segments.push({ kind: "speech", text: paragraph.slice(last) });
+  if (last < paragraph.length) {
+    const rest = paragraph.slice(last);
+    const open = rest.indexOf("*");
+    if (open >= 0 && rest.slice(open + 1).replace(/\*/g, "").trim().length > 0) {
+      segments.push({ kind: "speech", text: rest.slice(0, open) });
+      segments.push({ kind: "action", text: rest.slice(open + 1).replace(/\*/g, "").trim() });
+    } else {
+      segments.push({ kind: "speech", text: rest });
+    }
+  }
   return segments
     .map((s) => (s.kind === "speech" ? { ...s, text: s.text.replace(/\*/g, "").trim() } : s))
     .filter((s) => s.text.length > 0);
@@ -25,7 +41,7 @@ function parseSegments(paragraph: string): Segment[] {
  * el diálogo en texto brillante, y cada párrafo (separado por línea en blanco) en su bloque.
  */
 export default function RoleplayText({ text, variant = "ai" }: { text: string; variant?: "ai" | "user" }) {
-  const paragraphs = text
+  const paragraphs = normalizeDelimiters(text)
     .split(/\n\s*\n|\n/)
     .map((p) => p.trim())
     .filter(Boolean);

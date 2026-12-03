@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import PricingSection from "@/components/PricingSection";
-import { FREE_MESSAGES_PER_CHARACTER, FREE_TRIAL_NAMES_TEXT } from "@/lib/data";
+import { formatMessageCount, FREE_MESSAGES_PER_CHARACTER, FREE_TRIAL_NAMES_TEXT, VIP_MESSAGES_PER_PERIOD } from "@/lib/data";
 
 export const metadata: Metadata = {
   title: "Planes — HAREMS",
@@ -18,7 +18,7 @@ export default function PlanesPage() {
         </h1>
         <p className="mt-4 text-slate-400">
           Gratis tienes {FREE_MESSAGES_PER_CHARACTER} mensajes con {FREE_TRIAL_NAMES_TEXT} cada una. Con un
-          plan conversas con todas las chicas, les pides fotos y tienes hasta 2000 mensajes mensuales con VIP.
+          plan conversas con todas las chicas, les pides fotos y tienes hasta {formatMessageCount(VIP_MESSAGES_PER_PERIOD)} mensajes mensuales con VIP.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-sm text-slate-400">
           <span className="flex items-center gap-1.5">
