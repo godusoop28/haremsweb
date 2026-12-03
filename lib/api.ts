@@ -298,6 +298,7 @@ export type CreditTransactionType =
 export type CreditProvider =
   | "INTERNAL"
   | "PAYPAL"
+  | "COINPAYMENTS"
   | "FAL"
   | "RUNWARE"
   | "OPENROUTER"
@@ -344,6 +345,107 @@ export interface CreateCreditOrderResponse {
   paypalOrderId: string;
   approvalUrl: string;
   status: string;
+}
+
+// ── Métodos de pago / CoinPayments ───────────────────────────────────────────
+
+export type PaymentMethodId = "PAYPAL" | "COINPAYMENTS";
+
+/** Disponibilidad decidida por el backend (GET /payments/methods); nunca por variables públicas. */
+export interface PaymentMethodInfo {
+  id: PaymentMethodId;
+  name: string;
+  description: string;
+  enabled: boolean;
+  recurring: boolean;
+  supports: ("SUBSCRIPTION" | "CREDIT_PACKAGE")[];
+}
+
+export type CoinPaymentsProductType = "SUBSCRIPTION" | "CREDIT_PACKAGE";
+
+export type CoinPaymentsOrderStatus =
+  | "CREATED"
+  | "PENDING"
+  | "CONFIRMING"
+  | "PAID"
+  | "COMPLETED"
+  | "EXPIRED"
+  | "UNDERPAID"
+  | "CANCELLED"
+  | "REFUNDED"
+  | "FAILED";
+
+export interface CoinPaymentsOrder {
+  orderId: string;
+  productType: CoinPaymentsProductType;
+  productId: string;
+  productName: string;
+  plan: PlanType | null;
+  credits: number | null;
+  durationDays: number | null;
+  baseAmountMxn: number;
+  discountAmountMxn: number;
+  finalAmountMxn: number;
+  currency: string;
+  vipDiscountApplied: boolean;
+  status: CoinPaymentsOrderStatus;
+  externalStatus: string | null;
+  finalState: boolean;
+  paymentCurrencySymbol: string | null;
+  cryptoAmountExpected: number | null;
+  cryptoAmountReceived: number | null;
+  confirmations: number | null;
+  requiredConfirmations: number | null;
+  /** Solo mientras la factura sigue abierta y vigente. */
+  checkoutUrl: string | null;
+  reference: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  confirmedAt: string | null;
+  completedAt: string | null;
+  benefitsDelivered: boolean;
+  planExpiresAt: string | null;
+  needsReview: boolean;
+  statusMessage: string;
+}
+
+export interface PaymentHistoryItem {
+  method: PaymentMethodId;
+  productType: CoinPaymentsProductType;
+  productName: string;
+  amountMxn: number;
+  amountEstimated: boolean;
+  status: string;
+  reference: string | null;
+  createdAt: string;
+  validUntil: string | null;
+  orderId: string | null;
+}
+
+export interface AdminCoinPaymentsOrder {
+  orderId: string;
+  userId: number;
+  userEmail: string;
+  productType: CoinPaymentsProductType;
+  productId: string;
+  finalAmountMxn: number;
+  vipDiscountApplied: boolean;
+  status: CoinPaymentsOrderStatus;
+  externalStatus: string | null;
+  externalInvoiceId: string | null;
+  paymentCurrencySymbol: string | null;
+  cryptoAmountExpected: number | null;
+  cryptoAmountReceived: number | null;
+  benefitsDelivered: boolean;
+  needsReview: boolean;
+  failureReason: string | null;
+  notes: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  confirmedAt: string | null;
+  completedAt: string | null;
+  fulfilledAt: string | null;
+  lastCheckedAt: string | null;
 }
 
 export interface CreditTransactionResponse {
@@ -633,6 +735,47 @@ export const api = {
       token,
       body: JSON.stringify({ orderId }),
     });
+  },
+
+  getPaymentMethods() {
+    return request<PaymentMethodInfo[]>("/payments/methods");
+  },
+
+  getPaymentHistory(token: string) {
+    return request<PaymentHistoryItem[]>("/payments/history", { token });
+  },
+
+  /** Solo identificadores: precio, créditos, vigencia y beneficiario los decide el backend. */
+  createCoinPaymentsCheckout(token: string, productType: CoinPaymentsProductType, productId: string) {
+    return request<CoinPaymentsOrder>("/payments/coinpayments/checkout", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ productType, productId }),
+    });
+  },
+
+  getCoinPaymentsOrder(token: string, orderId: string) {
+    return request<CoinPaymentsOrder>(`/payments/coinpayments/orders/${encodeURIComponent(orderId)}`, { token });
+  },
+
+  refreshCoinPaymentsOrder(token: string, orderId: string) {
+    return request<CoinPaymentsOrder>(`/payments/coinpayments/orders/${encodeURIComponent(orderId)}/refresh`, {
+      method: "POST",
+      token,
+    });
+  },
+
+  adminGetCoinPaymentsOrders(token: string, params: { status?: string; needsReview?: boolean; page?: number } = {}) {
+    const q = new URLSearchParams();
+    if (params.status) q.set("status", params.status);
+    if (params.needsReview !== undefined) q.set("needsReview", String(params.needsReview));
+    q.set("page", String(params.page ?? 0));
+    q.set("size", "20");
+    return request<PageResponse<AdminCoinPaymentsOrder>>(`/admin/coinpayments/orders?${q.toString()}`, { token });
+  },
+
+  adminGetCoinPaymentsReadiness(token: string) {
+    return request<Record<string, unknown>>("/admin/coinpayments/readiness", { token });
   },
 
   generateImage(

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Avatar from "@/components/Avatar";
 import AccountSettings from "@/components/AccountSettings";
+import PaymentHistory from "@/components/PaymentHistory";
 import EmailVerificationBanner from "@/components/EmailVerificationBanner";
 import GeneratedImage from "@/components/GeneratedImage";
 import { characters } from "@/lib/data";
@@ -545,6 +546,13 @@ export default function DashboardClient() {
             <p className="mt-1 text-xs text-slate-400">
               Métricas, usuarios, créditos e imágenes. Las herramientas de simulación de plan viven ahí, no acá.
             </p>
+          </div>
+        )}
+
+        {/* Historial de pagos (PayPal + criptomonedas) */}
+        {token && (
+          <div className="mt-8">
+            <PaymentHistory token={token} />
           </div>
         )}
 

@@ -3,10 +3,14 @@
 import { Suspense, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { api, ApiError, type PlanType } from "@/lib/api";
+import { api, ApiError, type PaymentMethodId, type PlanType } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { plans, TRIAL_PLAN_ENABLED } from "@/lib/data";
 import { trackEvent } from "@/lib/analytics";
+import { usePaymentMethods } from "@/lib/usePaymentMethods";
+import PaymentMethodSelector from "@/components/PaymentMethodSelector";
+
+const durationDaysByPlan: Record<string, number> = { TRIAL_3_DAYS: 3, PREMIUM: 30, VIP: 30 };
 
 const planIdByType: Record<string, string> = {
   PREMIUM: "premium",
@@ -33,6 +37,11 @@ function CheckoutContent() {
   const { token, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { methods } = usePaymentMethods("SUBSCRIPTION");
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethodId>("PAYPAL");
+  // Si el método elegido deja de estar disponible, se vuelve al primero que ofrece el backend.
+  const method: PaymentMethodId = methods.some((m) => m.id === chosenMethod) ? chosenMethod : methods[0].id;
+  const isCrypto = method === "COINPAYMENTS";
 
   const plan = searchParams.get("plan") as PlanType | null;
   const meta = plan ? planMeta[plan] : null;
@@ -84,7 +93,14 @@ function CheckoutContent() {
     setLoading(true);
     setError(null);
     try {
-      trackEvent("checkout_started", { plan });
+      trackEvent("checkout_started", { plan, method });
+      if (isCrypto) {
+        const order = await api.createCoinPaymentsCheckout(token, "SUBSCRIPTION", plan);
+        // El checkout es la página oficial de CoinPayments; si no hay enlace vigente, se muestra
+        // el estado de la orden (nunca se arman instrucciones de pago en el cliente).
+        window.location.href = order.checkoutUrl ?? `/pagos/cripto?order=${encodeURIComponent(order.orderId)}`;
+        return;
+      }
       const response = await api.createPayPalSubscription(token, plan);
       if (!response.approvalUrl) {
         setError("PayPal no devolvió un link de aprobación. Intenta de nuevo.");
@@ -94,13 +110,13 @@ function CheckoutContent() {
       window.location.href = response.approvalUrl;
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.status === 503) {
+        if (err.status === 503 && !isCrypto) {
           setError("Este plan todavía no está configurado en el sistema. Contacta a soporte o intenta más tarde.");
         } else {
           setError(err.message);
         }
       } else {
-        setError("No pudimos iniciar PayPal. Intenta de nuevo.");
+        setError(isCrypto ? "No pudimos iniciar el pago con criptomonedas. Intenta de nuevo." : "No pudimos iniciar PayPal. Intenta de nuevo.");
       }
       setLoading(false);
     }
@@ -111,7 +127,7 @@ function CheckoutContent() {
       <div className="glass-strong glow-border mx-auto w-full max-w-md rounded-2xl p-10">
         <div className="text-center">
           <span className="glass inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium text-cyan-300">
-            Pago seguro · PayPal
+            Pago seguro · {isCrypto ? "Criptomonedas" : "PayPal"}
           </span>
           <h1 className="mt-4 text-2xl font-bold text-white">
             Plan {meta.name}
@@ -136,6 +152,33 @@ function CheckoutContent() {
           ))}
         </ul>
 
+        <div className="mt-8">
+          <PaymentMethodSelector methods={methods} value={method} onChange={setChosenMethod} disabled={loading} />
+        </div>
+
+        <dl className="mt-6 space-y-2 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-400">Producto</dt>
+            <dd className="text-right font-medium text-white">Plan {meta.name}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-400">Vigencia</dt>
+            <dd className="text-right text-slate-200">{durationDaysByPlan[plan]} días</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-400">Cobro</dt>
+            <dd className="text-right text-slate-200">{isCrypto ? "Pago único · renovación manual" : "Renovación automática"}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-slate-400">Método</dt>
+            <dd className="text-right text-slate-200">{isCrypto ? "CoinPayments" : "PayPal"}</dd>
+          </div>
+          <div className="flex justify-between gap-4 border-t border-white/10 pt-2">
+            <dt className="font-semibold text-white">Total</dt>
+            <dd className="text-right font-bold text-cyan-300">{meta.price} MXN</dd>
+          </div>
+        </dl>
+
         {error && (
           <p className="mt-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-center text-sm text-red-300">
             {error}
@@ -145,20 +188,22 @@ function CheckoutContent() {
         <button
           onClick={handleCheckout}
           disabled={loading}
-          className="glow-button mt-8 w-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-600 px-5 py-3 text-center text-sm font-semibold text-white transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-60"
+          className="glow-button mt-6 w-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-600 px-5 py-3 text-center text-sm font-semibold text-white transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? (
             <span className="flex items-center justify-center gap-2">
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              Redirigiendo a PayPal…
+              {isCrypto ? "Creando tu pago…" : "Redirigiendo a PayPal…"}
             </span>
           ) : (
-            "Pagar con PayPal"
+            isCrypto ? "Continuar al pago" : "Pagar con PayPal"
           )}
         </button>
 
         <p className="mt-4 text-center text-xs text-slate-500">
-          El cargo será procesado de forma segura por PayPal.
+          {isCrypto
+            ? "Pagarás en la página oficial de CoinPayments, donde eliges la criptomoneda y la red. Tu plan se activa cuando CoinPayments confirma el pago; no se renueva solo."
+            : "El cargo será procesado de forma segura por PayPal."}
         </p>
 
         <div className="mt-6 text-center">

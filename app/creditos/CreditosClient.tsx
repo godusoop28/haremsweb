@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { api, ApiError, type CreditBalanceResponse, type PricedCreditPackage } from "@/lib/api";
+import { api, ApiError, type CreditBalanceResponse, type PaymentMethodId, type PricedCreditPackage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { extraCreditPackages, VIP_IMAGE_CREDIT_DISCOUNT_PERCENT } from "@/lib/data";
+import { usePaymentMethods } from "@/lib/usePaymentMethods";
+import PaymentMethodSelector from "@/components/PaymentMethodSelector";
 
 // Mientras carga el precio real desde backend, se muestra el precio de lista sin descuento (nunca
 // se asume VIP en el cliente) — evita pantalla en blanco, mismo patrón que PricingSection.tsx.
@@ -24,6 +26,10 @@ export default function CreditosClient() {
   const [packages, setPackages] = useState<PricedCreditPackage[]>(fallbackPackages);
   const [pendingPackageId, setPendingPackageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { methods } = usePaymentMethods("CREDIT_PACKAGE");
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethodId>("PAYPAL");
+  const method: PaymentMethodId = methods.some((m) => m.id === chosenMethod) ? chosenMethod : methods[0].id;
+  const isCrypto = method === "COINPAYMENTS";
 
   useEffect(() => {
     if (!authLoading && !token) {
@@ -43,8 +49,14 @@ export default function CreditosClient() {
     setPendingPackageId(packageId);
     setError(null);
     try {
+      if (isCrypto) {
+        // Precio y créditos los decide el backend (con descuento VIP si aplica).
+        const cp = await api.createCoinPaymentsCheckout(token, "CREDIT_PACKAGE", packageId);
+        window.location.assign(cp.checkoutUrl ?? `/pagos/cripto?order=${encodeURIComponent(cp.orderId)}`);
+        return;
+      }
       const order = await api.createCreditOrder(token, packageId);
-      window.location.href = order.approvalUrl;
+      window.location.assign(order.approvalUrl);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No pudimos iniciar el pago. Intenta de nuevo.");
       setPendingPackageId(null);
@@ -64,7 +76,7 @@ export default function CreditosClient() {
       <div className="mx-auto max-w-4xl">
         <div className="mx-auto max-w-2xl text-center">
           <span className="glass inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium text-cyan-300">
-            Pago único · PayPal
+            Pago único · {methods.length > 1 ? "PayPal o criptomonedas" : "PayPal"}
           </span>
           <h1 className="mt-5 text-3xl font-bold text-white sm:text-4xl">
             Créditos <span className="text-gradient">extra</span>
@@ -84,6 +96,17 @@ export default function CreditosClient() {
           <p className="mx-auto mt-6 max-w-md rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-center text-sm text-red-300">
             {error}
           </p>
+        )}
+
+        {methods.length > 1 && (
+          <div className="mx-auto mt-8 max-w-md">
+            <PaymentMethodSelector
+              methods={methods}
+              value={method}
+              onChange={setChosenMethod}
+              disabled={pendingPackageId !== null}
+            />
+          </div>
         )}
 
         <div className="mx-auto mt-10 grid max-w-2xl gap-6 sm:grid-cols-2">

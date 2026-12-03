@@ -11,6 +11,7 @@ const links = [
   { href: "/admin/mensajes", label: "Mensajes" },
   { href: "/admin/creditos", label: "Créditos" },
   { href: "/admin/imagenes", label: "Imágenes" },
+  { href: "/admin/pagos-cripto", label: "Pagos cripto" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
