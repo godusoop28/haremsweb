@@ -268,9 +268,14 @@ export default function ChatClient({ initialId }: { initialId: string }) {
   }, [token, selectedId]);
 
   // ── Auto-scroll ──────────────────────────────────────────────────────────────
+  // Se espera al siguiente frame para que el mensaje nuevo (o el historial al cambiar de chica)
+  // ya esté pintado y la altura sea la final.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length, isTyping]);
+    const frame = requestAnimationFrame(() => {
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [messages.length, isTyping, selectedId]);
 
   function appendMessage(charId: string, message: Message) {
     setMessagesByChar((prev) => ({
@@ -769,7 +774,7 @@ export default function ChatClient({ initialId }: { initialId: string }) {
         {/* Messages */}
         <div
           ref={scrollRef}
-          className="scroll-neon min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4 sm:px-8 sm:py-6"
+          className="scroll-neon min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-4 sm:px-8 sm:py-6"
         >
           {messages.map((message, idx) => {
             if (message.from === "system" || message.from === "levelup") {

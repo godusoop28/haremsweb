@@ -39,20 +39,33 @@ function parseSegments(paragraph: string): Segment[] {
     .filter((s) => s.text.length > 0);
 }
 
+// Conversaciones antiguas: algunos modelos escribían encabezados de fecha/hora inventados
+// ("Miércoles por la tarde, 16:13") como si fueran parte del mensaje. La hora real ya la muestra
+// la interfaz, así que esas líneas se ocultan al pintar (el texto guardado no cambia). Solo se
+// ocultan líneas que son ÚNICAMENTE el encabezado; una mención de la hora dentro del diálogo
+// ("nos vemos el jueves a las 10:45") se conserva.
+const TIMESTAMP_LINE =
+  /^[\s*_[(]*(?:(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+(?:por|en|de)\s+la\s+(?:ma[nñ]ana|tarde|noche|madrugada))?(?:\s*[,\-–—|·]\s*\d{1,2}[:.]\d{2}(?:\s*(?:hrs?|h|[ap]\.?\s?m\.?))?)?|\d{1,2}[:.]\d{2}(?:\s*(?:hrs?|h|[ap]\.?\s?m\.?))?)[\s.*_\])]*$/i;
+
 /**
  * Renderiza un mensaje de roleplay estilo novela: las acciones en cursiva y tono tenue,
- * el diálogo en texto brillante, y cada párrafo (separado por línea en blanco) en su bloque.
+ * el diálogo en texto brillante, y cada párrafo (separado por salto de línea) en su bloque.
+ * Todo se pinta como texto de React (sin HTML crudo), así que el contenido de la IA no puede
+ * inyectar marcado (sin riesgo de XSS).
  */
 export default function RoleplayText({ text, variant = "ai" }: { text: string; variant?: "ai" | "user" }) {
-  const paragraphs = normalizeDelimiters(text)
+  const lines = normalizeDelimiters(text ?? "")
     .split(/\n\s*\n|\n/)
     .map((p) => p.trim())
     .filter(Boolean);
+  // Solo en mensajes de la chica, y nunca si el mensaje entero es una hora (no dejarlo vacío).
+  const visible = variant === "ai" ? lines.filter((p) => !TIMESTAMP_LINE.test(p)) : lines;
+  const paragraphs = visible.length > 0 ? visible : lines;
   const actionClass = variant === "user" ? "italic text-white/60" : "italic text-zinc-400";
   const speechClass = "text-white";
 
   return (
-    <div className="space-y-4 whitespace-normal">
+    <div className="min-w-0 space-y-3 whitespace-normal [overflow-wrap:anywhere] sm:space-y-4">
       {paragraphs.map((paragraph, pIdx) => (
         <p key={pIdx}>
           {parseSegments(paragraph).map((segment, sIdx) => (
