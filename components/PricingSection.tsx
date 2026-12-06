@@ -32,6 +32,23 @@ export default function PricingSection() {
   // vez de /checkout, que crearía una segunda suscripción de PayPal en paralelo y cobraría doble.
   const [revisingPlan, setRevisingPlan] = useState<PlanType | null>(null);
   const [reviseError, setReviseError] = useState<string | null>(null);
+  // El cambio de plan con "revise" solo aplica a quien ya tiene una suscripción de PayPal. Un plan
+  // pagado con criptomonedas no tiene suscripción que revisar: ese usuario va al checkout normal.
+  const [hasPayPalSubscription, setHasPayPalSubscription] = useState(false);
+
+  useEffect(() => {
+    if (!token || !user || !PAID_PLANS.includes(user.plan)) return;
+    let cancelled = false;
+    api
+      .getSubscription(token)
+      .then((s) => {
+        if (!cancelled) setHasPayPalSubscription(!!s.paypalSubscriptionId);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user]);
 
   async function handleRevise(newPlan: PlanType) {
     if (!token) return;
@@ -99,7 +116,8 @@ export default function PricingSection() {
             // Ya tiene un plan pagado activo y quiere otro plan pagado (PREMIUM<->VIP) — cambia
             // la suscripción existente (revise) en vez de crear una nueva y pagar doble.
             const canRevise =
-              !!user && !currentPlanActive && PAID_PLANS.includes(user.plan) && PAID_PLANS.includes(userPlanKey as PlanType);
+              !!user && hasPayPalSubscription && !currentPlanActive && PAID_PLANS.includes(user.plan) &&
+              PAID_PLANS.includes(userPlanKey as PlanType);
 
             return (
               <div
@@ -216,7 +234,7 @@ export default function PricingSection() {
                         : "border border-white/10 bg-white/5 text-slate-200"
                     }`}
                   >
-                    {user.plan === "FREE" ? `Elegir ${plan.name}` : "Pagar con PayPal"}
+                    {`Elegir ${plan.name}`}
                   </Link>
                 ) : (
                   <Link

@@ -37,10 +37,13 @@ function CheckoutContent() {
   const { token, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { methods } = usePaymentMethods("SUBSCRIPTION");
-  const [chosenMethod, setChosenMethod] = useState<PaymentMethodId>("PAYPAL");
+  const { methods, loaded: methodsLoaded } = usePaymentMethods("SUBSCRIPTION");
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethodId>("COINPAYMENTS");
   // Si el método elegido deja de estar disponible, se vuelve al primero que ofrece el backend.
-  const method: PaymentMethodId = methods.some((m) => m.id === chosenMethod) ? chosenMethod : methods[0].id;
+  // Los planes ya no tienen PayPal por defecto: puede no haber ningún método (lista vacía).
+  const method: PaymentMethodId | null = methods.some((m) => m.id === chosenMethod)
+    ? chosenMethod
+    : methods[0]?.id ?? null;
   const isCrypto = method === "COINPAYMENTS";
 
   const plan = searchParams.get("plan") as PlanType | null;
@@ -82,6 +85,30 @@ function CheckoutContent() {
           </p>
           <Link href="/planes" className="mt-6 inline-block text-sm text-cyan-400 hover:underline">
             Ver planes disponibles
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
+  if (!methodsLoaded) {
+    return (
+      <div className="flex min-h-[calc(100dvh-65px)] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-cyan-400 border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!method) {
+    return (
+      <section className="flex min-h-[calc(100dvh-65px)] items-center justify-center px-4">
+        <div className="glass-strong mx-auto w-full max-w-md rounded-2xl p-10 text-center">
+          <p className="text-white font-semibold">Pagos de planes no disponibles por ahora</p>
+          <p className="mt-2 text-sm text-slate-400">
+            No pudimos cargar los métodos de pago. Intenta de nuevo en unos minutos o contacta a soporte.
+          </p>
+          <Link href="/planes" className="mt-6 inline-block text-sm text-cyan-400 hover:underline">
+            Volver a planes
           </Link>
         </div>
       </section>
@@ -153,7 +180,15 @@ function CheckoutContent() {
         </ul>
 
         <div className="mt-8">
-          <PaymentMethodSelector methods={methods} value={method} onChange={setChosenMethod} disabled={loading} />
+          {methods.length > 1 ? (
+            <PaymentMethodSelector methods={methods} value={method} onChange={setChosenMethod} disabled={loading} />
+          ) : (
+            <div className="rounded-xl border border-cyan-400/30 bg-cyan-400/5 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Método de pago</p>
+              <p className="mt-1 text-sm font-semibold text-white">{methods[0].name}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{methods[0].description}</p>
+            </div>
+          )}
         </div>
 
         <dl className="mt-6 space-y-2 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-sm">
