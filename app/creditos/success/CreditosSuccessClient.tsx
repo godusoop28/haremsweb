@@ -109,9 +109,11 @@ function CreditosSuccessContent() {
             <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
           </svg>
         </div>
-        <h1 className="text-2xl font-bold text-white">Créditos agregados correctamente</h1>
+        <h1 className="text-2xl font-bold text-white">Paquete agregado correctamente</h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-400">
-          Se agregaron {purchase.credits} créditos extra a tu cuenta.
+          {/* Lo que confirmó el backend tras capturar el pago (no lo que dice la URL de regreso). */}
+          Se agregaron {purchase.credits} imágenes adicionales
+          {purchase.messageCredits ? ` y ${purchase.messageCredits} mensajes adicionales` : ""} a tu cuenta.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <Link href="/chat" className="glow-button flex-1 rounded-full bg-gradient-to-r from-cyan-400 to-blue-600 px-5 py-3 text-sm font-semibold text-white transition-transform hover:scale-105">

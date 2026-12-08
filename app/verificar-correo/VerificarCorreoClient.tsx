@@ -40,7 +40,10 @@ export default function VerificarCorreoClient() {
     try {
       await api.verifyEmail(token, code);
       await refresh();
-      router.push("/dashboard");
+      // HAREMS 2.0: si aún no vio la bienvenida, se le ofrece (opcional); si no, al panel.
+      const persona = await api.getPersona(token).catch(() => null);
+      const pending = persona && (persona.onboardingStatus === "NOT_STARTED" || persona.onboardingStatus === "IN_PROGRESS");
+      router.push(pending ? "/bienvenida" : "/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Ocurrió un error inesperado. Inténtalo más tarde.");
     } finally {

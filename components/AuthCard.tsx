@@ -69,7 +69,8 @@ function AuthCardInner({
         // Modo "suave": el usuario ya queda logueado (register() ya guardó el token). Si su
         // correo no quedó verificado, lo llevamos a la pantalla de verificación como siguiente
         // paso natural, pero no lo bloqueamos — puede navegar a otro lado libremente.
-        router.push(registeredUser.emailVerified ? fallback : "/verificar-correo");
+        // HAREMS 2.0: tras registrarse se ofrece la bienvenida (opcional, se puede omitir).
+        router.push(registeredUser.emailVerified ? (next ? fallback : "/bienvenida") : "/verificar-correo");
       } else {
         await login(email, password);
         router.push(fallback);

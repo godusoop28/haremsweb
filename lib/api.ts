@@ -137,6 +137,10 @@ export interface MessageResponse {
   /** Cuándo deja de servir imageUrl (no hay storage propio — ver GeneratedImage). Null en mensajes anteriores a este campo. */
   expiresAt: string | null;
   createdAt: string;
+  /** HAREMS 2.0: el usuario lo marcó como favorito. */
+  favorite?: boolean;
+  /** HAREMS 2.0: respuesta generada con "Regenerar". */
+  regenerated?: boolean;
 }
 
 export interface ConversationResponse {
@@ -187,6 +191,17 @@ export interface ChatResponse {
   connectionLeveledUp: boolean;
   /** Estado actualizado de la prueba gratuita con este personaje. */
   freeUsage: FreeMessageStatus | null;
+  // ── HAREMS 2.0 (opcionales para tolerar una API anterior) ──
+  userMessageId?: number | null;
+  aiMessageId?: number | null;
+  /** PLAN | EXTRA | FREE_TRIAL | UNMETERED | NOT_CHARGED | DUPLICATE */
+  chargedFrom?: string | null;
+  planMessagesLimit?: number | null;
+  planMessagesUsed?: number | null;
+  planMessagesRemaining?: number | null;
+  messageCredits?: number | null;
+  regenerated?: boolean;
+  replacedMessageId?: number | null;
 }
 
 export interface RelationshipResponse {
@@ -226,6 +241,12 @@ export interface SubscriptionResponse {
   paypalSubscriptionId: string | null;
   cancelAtPeriodEnd: boolean;
   canCancel: boolean;
+  /** HAREMS 2.0: mensajes adicionales comprados (separados del plan). */
+  messageCredits?: number;
+  /** PAYPAL_RECURRING | COINPAYMENTS_ONE_TIME | INTERNAL | null */
+  paymentMethod?: string | null;
+  /** Solo si hay renovación automática real (PayPal). */
+  nextRenewalAt?: string | null;
 }
 
 export interface PlanInfoResponse {
@@ -314,9 +335,17 @@ export interface PricedCreditPackage {
   basePriceMxn: number;
   finalPriceMxn: number;
   vipDiscountApplied: boolean;
+  // ── HAREMS 2.0: beneficios definidos por backend ──
+  name?: string;
+  images?: number;
+  messages?: number;
+  currency?: string;
+  discountPercent?: number;
+  discountAmountMxn?: number;
+  available?: boolean;
 }
 
-export type CreditPurchaseStatus = "CREATED" | "APPROVED" | "COMPLETED" | "FAILED" | "CANCELLED";
+export type CreditPurchaseStatus = "CREATED" | "APPROVED" | "COMPLETED" | "FAILED" | "CANCELLED" | "REFUNDED";
 
 export interface CreditPurchaseResponse {
   id: number;
@@ -329,10 +358,25 @@ export interface CreditPurchaseResponse {
   status: CreditPurchaseStatus;
   createdAt: string;
   completedAt: string | null;
+  /** HAREMS 2.0: mensajes del paquete (null = compra anterior, solo imágenes). */
+  messageCredits?: number | null;
+  benefitsDelivered?: boolean | null;
 }
 
+/** Saldos separados: plan (se renueva) y adicionales (no caducan con el periodo). */
 export interface CreditBalanceResponse {
   imageCredits: number;
+  messageCredits?: number;
+  planMessagesLimit?: number | null;
+  planMessagesUsed?: number;
+  planMessagesRemaining?: number | null;
+  messagePeriodResetAt?: string | null;
+  planImagesLimit?: number;
+  planImagesUsed?: number;
+  planImagesRemaining?: number;
+  imagePeriodResetAt?: string | null;
+  /** false para FREE/TRIAL: los mensajes adicionales se conservan pero se usan con PREMIUM/VIP. */
+  extraMessagesUsableWithCurrentPlan?: boolean;
 }
 
 export interface CreateCreditOrderResponse {
@@ -345,6 +389,9 @@ export interface CreateCreditOrderResponse {
   paypalOrderId: string;
   approvalUrl: string;
   status: string;
+  packageName?: string;
+  images?: number;
+  messages?: number;
 }
 
 // ── Métodos de pago / CoinPayments ───────────────────────────────────────────
@@ -359,6 +406,14 @@ export interface PaymentMethodInfo {
   enabled: boolean;
   recurring: boolean;
   supports: ("SUBSCRIPTION" | "CREDIT_PACKAGE")[];
+  // ── HAREMS 2.0 ──
+  logo?: string;
+  /** ONE_TIME | RECURRING_OR_ONE_TIME */
+  paymentType?: string;
+  renewalInfo?: string;
+  /** AVAILABLE | PACKAGES_ONLY | UNAVAILABLE */
+  availability?: string;
+  unavailableReason?: string | null;
 }
 
 export type CoinPaymentsProductType = "SUBSCRIPTION" | "CREDIT_PACKAGE";
@@ -382,6 +437,8 @@ export interface CoinPaymentsOrder {
   productName: string;
   plan: PlanType | null;
   credits: number | null;
+  /** HAREMS 2.0: mensajes del paquete copiados a la orden. */
+  messageCredits?: number;
   durationDays: number | null;
   baseAmountMxn: number;
   discountAmountMxn: number;
@@ -460,7 +517,14 @@ export interface CreditTransactionResponse {
   relatedPaymentId: number | null;
   relatedImageGenerationId: number | null;
   createdAt: string;
+  /** HAREMS 2.0: IMAGE | MESSAGE */
+  creditType?: CreditType;
+  reference?: string | null;
+  userId?: number | null;
+  adminUserId?: number | null;
 }
+
+export type CreditType = "IMAGE" | "MESSAGE";
 
 export interface PageResponse<T> {
   content: T[];
@@ -512,6 +576,9 @@ export interface AdminUserResponse {
   createdAt: string;
   active: boolean;
   deletedAt: string | null;
+  messageCredits?: number;
+  messagesLimitPerPeriod?: number | null;
+  messagePeriodResetAt?: string | null;
 }
 
 export interface AdminDashboardResponse {
@@ -699,11 +766,10 @@ export const api = {
     });
   },
 
-  getCreditTransactions(token: string, page = 0, size = 10) {
-    return request<PageResponse<CreditTransactionResponse>>(
-      `/credits/transactions/me?page=${page}&size=${size}`,
-      { token }
-    );
+  getCreditTransactions(token: string, page = 0, size = 10, creditType?: CreditType) {
+    const q = new URLSearchParams({ page: String(page), size: String(size) });
+    if (creditType) q.set("creditType", creditType);
+    return request<PageResponse<CreditTransactionResponse>>(`/credits/transactions/me?${q.toString()}`, { token });
   },
 
   getExtraCreditPackages(token: string) {
@@ -916,7 +982,7 @@ export const api = {
     });
   },
 
-  adjustAdminCredits(token: string, data: { userId: number; amount: number; reason: string }) {
+  adjustAdminCredits(token: string, data: { userId: number; amount: number; reason: string; creditType?: CreditType }) {
     return request<CreditTransactionResponse>("/admin/credits/adjust", {
       method: "POST",
       token,
@@ -939,4 +1005,424 @@ export const api = {
   getAdminImageGenerations(token: string) {
     return request<AdminImageGenerationResponse[]>("/admin/image-generations", { token });
   },
+
+  // ── HAREMS 2.0 ─────────────────────────────────────────────────────────────
+
+  regenerateReply(token: string, data: { characterSlug: string; messageId: number; clientMessageId: string }) {
+    return request<ChatResponse>("/chat/regenerate", { method: "POST", token, body: JSON.stringify(data) });
+  },
+
+  // Mi personalidad
+  getPersona(token: string) {
+    return request<PersonaResponse>("/me/persona", { token });
+  },
+  updatePersona(token: string, data: PersonaRequest) {
+    return request<PersonaResponse>("/me/persona", { method: "PUT", token, body: JSON.stringify(data) });
+  },
+  clearPersonaField(token: string, field: string) {
+    return request<PersonaResponse>(`/me/persona/fields/${encodeURIComponent(field)}`, { method: "DELETE", token });
+  },
+  clearPersona(token: string) {
+    return request<PersonaResponse>("/me/persona", { method: "DELETE", token });
+  },
+  updatePersonaConsent(token: string, data: { allowCharacterUse?: boolean; memoryEnabled?: boolean }) {
+    return request<PersonaResponse>("/me/persona/consent", { method: "PUT", token, body: JSON.stringify(data) });
+  },
+  updateOnboarding(token: string, status: OnboardingStatus, step: number) {
+    return request<PersonaResponse>("/me/persona/onboarding", {
+      method: "PUT",
+      token,
+      body: JSON.stringify({ status, step }),
+    });
+  },
+  updateUiPreferences(token: string, data: Partial<UiPreferences>) {
+    return request<PersonaResponse>("/me/persona/ui", { method: "PUT", token, body: JSON.stringify(data) });
+  },
+  getPersonaOptions(token: string) {
+    return request<PersonaOptions>("/me/persona/options", { token });
+  },
+
+  // Recuerdos
+  getMemories(
+    token: string,
+    f: { character?: string; globalOnly?: boolean; type?: MemoryType; q?: string; page?: number; size?: number } = {}
+  ) {
+    const q = new URLSearchParams();
+    if (f.character) q.set("character", f.character);
+    if (f.globalOnly) q.set("globalOnly", "true");
+    if (f.type) q.set("type", f.type);
+    if (f.q) q.set("q", f.q);
+    q.set("page", String(f.page ?? 0));
+    q.set("size", String(f.size ?? 20));
+    return request<MemoryPage>(`/me/memories?${q.toString()}`, { token });
+  },
+  createMemory(token: string, data: MemoryRequest) {
+    return request<MemoryItem>("/me/memories", { method: "POST", token, body: JSON.stringify(data) });
+  },
+  updateMemory(token: string, id: number, data: MemoryRequest) {
+    return request<MemoryItem>(`/me/memories/${id}`, { method: "PUT", token, body: JSON.stringify(data) });
+  },
+  deleteMemory(token: string, id: number) {
+    return request<void>(`/me/memories/${id}`, { method: "DELETE", token });
+  },
+  deleteMemoriesForCharacter(token: string, slug: string) {
+    return request<{ deleted: number }>(`/me/memories/character/${encodeURIComponent(slug)}`, { method: "DELETE", token });
+  },
+  deleteGlobalMemories(token: string) {
+    return request<{ deleted: number }>("/me/memories/global", { method: "DELETE", token });
+  },
+  deleteAllMemories(token: string) {
+    return request<{ deleted: number }>("/me/memories", { method: "DELETE", token });
+  },
+
+  // Favoritos
+  getFavorites(token: string, f: { character?: string; q?: string; sort?: "newest" | "oldest"; page?: number; size?: number } = {}) {
+    const q = new URLSearchParams();
+    if (f.character) q.set("character", f.character);
+    if (f.q) q.set("q", f.q);
+    q.set("sort", f.sort ?? "newest");
+    q.set("page", String(f.page ?? 0));
+    q.set("size", String(f.size ?? 20));
+    return request<FavoritePage>(`/me/favorites?${q.toString()}`, { token });
+  },
+  addFavorite(token: string, messageId: number) {
+    return request<FavoriteItem>(`/me/favorites/${messageId}`, { method: "PUT", token });
+  },
+  removeFavorite(token: string, messageId: number) {
+    return request<void>(`/me/favorites/${messageId}`, { method: "DELETE", token });
+  },
+
+  // Búsqueda (paginada en backend)
+  searchConversations(
+    token: string,
+    f: { q: string; character?: string; from?: string; to?: string; type?: string; favorites?: boolean; page?: number; size?: number }
+  ) {
+    const q = new URLSearchParams({ q: f.q });
+    if (f.character) q.set("character", f.character);
+    if (f.from) q.set("from", f.from);
+    if (f.to) q.set("to", f.to);
+    if (f.type) q.set("type", f.type);
+    if (f.favorites) q.set("favorites", "true");
+    q.set("page", String(f.page ?? 0));
+    q.set("size", String(f.size ?? 20));
+    return request<SearchPage>(`/conversations/search?${q.toString()}`, { token });
+  },
+
+  // Preferencias por personaje y escenarios
+  getCharacterPreferences(token: string, slug: string) {
+    return request<CharacterPreferenceResponse>(`/me/characters/${encodeURIComponent(slug)}/preferences`, { token });
+  },
+  saveCharacterPreferences(token: string, slug: string, data: CharacterPreferenceRequest) {
+    return request<CharacterPreferenceResponse>(`/me/characters/${encodeURIComponent(slug)}/preferences`, {
+      method: "PUT",
+      token,
+      body: JSON.stringify(data),
+    });
+  },
+  resetCharacterPreferences(token: string, slug: string) {
+    return request<CharacterPreferenceResponse>(`/me/characters/${encodeURIComponent(slug)}/preferences`, {
+      method: "DELETE",
+      token,
+    });
+  },
+  setScenario(token: string, slug: string, scenarioId: string, customText?: string) {
+    return request<CharacterPreferenceResponse>(`/me/characters/${encodeURIComponent(slug)}/scenario`, {
+      method: "PUT",
+      token,
+      body: JSON.stringify({ scenarioId, customText }),
+    });
+  },
+  endScenario(token: string, slug: string) {
+    return request<CharacterPreferenceResponse>(`/me/characters/${encodeURIComponent(slug)}/scenario`, {
+      method: "DELETE",
+      token,
+    });
+  },
+  getScenarios(token: string) {
+    return request<ScenarioOption[]>("/scenarios", { token });
+  },
+
+  getConnectionHistory(token: string, slug: string) {
+    return request<ConnectionHistory>(`/relationships/${encodeURIComponent(slug)}/history`, { token });
+  },
+
+  // Admin 2.0
+  getAdminMetrics(token: string) {
+    return request<AdminMetrics>("/admin/metrics", { token });
+  },
+  getAdminPayments(token: string, f: { category?: string; provider?: string; limit?: number } = {}) {
+    const q = new URLSearchParams();
+    if (f.category) q.set("category", f.category);
+    if (f.provider) q.set("provider", f.provider);
+    q.set("limit", String(f.limit ?? 200));
+    return request<AdminPaymentRow[]>(`/admin/payments?${q.toString()}`, { token });
+  },
+  getAdminAudit(token: string, f: { userId?: number; page?: number } = {}) {
+    const q = new URLSearchParams();
+    if (f.userId != null) q.set("userId", String(f.userId));
+    q.set("page", String(f.page ?? 0));
+    q.set("size", "50");
+    return request<PageResponse<AdminAuditEntry>>(`/admin/audit?${q.toString()}`, { token });
+  },
 };
+
+// ── HAREMS 2.0: tipos ───────────────────────────────────────────────────────
+
+export type OnboardingStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "SKIPPED";
+
+export interface UiPreferences {
+  chatBackground: string | null;
+  textSize: string | null;
+  density: string | null;
+  theme: string | null;
+  accent: string | null;
+  showDecorations: boolean;
+  reduceMotion: boolean;
+}
+
+export interface PersonaFields {
+  preferredName: string | null;
+  nickname: string | null;
+  avatarPreset: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  occupation: string | null;
+  interests: string[];
+  hobbies: string | null;
+  personalityTraits: string[];
+  personalityDescription: string | null;
+  preferredLanguage: string | null;
+  pronouns: string | null;
+  timeZone: string | null;
+  communicationStyles: string[];
+  favoriteTopics: string | null;
+  avoidTopics: string | null;
+  additionalInfo: string | null;
+}
+
+export type PersonaRequest = Partial<PersonaFields>;
+
+export interface PersonaResponse extends PersonaFields {
+  allowCharacterUse: boolean;
+  memoryEnabled: boolean;
+  onboardingStatus: OnboardingStatus;
+  onboardingStep: number;
+  completionPercent: number;
+  ui: UiPreferences;
+  updatedAt: string | null;
+}
+
+export interface OptionItem {
+  id: string;
+  label: string;
+}
+
+export interface PersonaOptions {
+  personalityTraits: OptionItem[];
+  interests: OptionItem[];
+  communicationStyles: OptionItem[];
+  avatarPresets: OptionItem[];
+  languages: string[];
+  chatBackgrounds: string[];
+  textSizes: string[];
+  densities: string[];
+  themes: string[];
+  accents: string[];
+}
+
+export type MemoryType = "FACT" | "PREFERENCE" | "MOMENT" | "EVENT" | "OTHER";
+
+export const memoryTypeLabels: Record<MemoryType, string> = {
+  FACT: "Dato",
+  PREFERENCE: "Preferencia",
+  MOMENT: "Momento",
+  EVENT: "Evento",
+  OTHER: "Otro",
+};
+
+export interface MemoryRequest {
+  characterSlug?: string | null;
+  type?: MemoryType;
+  title?: string;
+  content: string;
+  sourceMessageId?: number | null;
+  usableInChats?: boolean;
+  relevance?: number;
+}
+
+export interface MemoryItem {
+  id: number;
+  characterSlug: string | null;
+  characterName: string | null;
+  characterImageUrl: string | null;
+  type: MemoryType;
+  title: string;
+  content: string;
+  sourceMessageId: number | null;
+  usableInChats: boolean;
+  relevance: number;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export interface MemoryPage {
+  items: MemoryItem[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface FavoriteItem {
+  id: number;
+  messageId: number;
+  conversationId: number;
+  characterSlug: string;
+  characterName: string;
+  characterImageUrl: string;
+  sender: SenderType;
+  content: string;
+  messageType: MessageType;
+  imageUrl: string | null;
+  messageCreatedAt: string;
+  favoritedAt: string;
+}
+
+export interface FavoritePage {
+  items: FavoriteItem[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface SearchHit {
+  messageId: number;
+  conversationId: number;
+  characterSlug: string;
+  characterName: string;
+  characterImageUrl: string;
+  sender: SenderType;
+  messageType: MessageType;
+  snippet: string;
+  favorite: boolean;
+  regenerated: boolean;
+  createdAt: string;
+}
+
+export interface SearchPage {
+  items: SearchHit[];
+  total: number;
+  page: number;
+  size: number;
+  hasMore: boolean;
+}
+
+export type ResponseLength = "SHORT" | "MEDIUM" | "LONG";
+
+export interface ActiveScenario {
+  id: string;
+  name: string;
+  description: string;
+  emoji: string;
+  gradient: string;
+  customText: string | null;
+  startedAt: string | null;
+}
+
+export interface CharacterPreferenceRequest {
+  addressAs?: string | null;
+  communicationStyle?: string | null;
+  responseLength?: ResponseLength | null;
+  language?: string | null;
+  favoriteTopics?: string | null;
+  avoidTopics?: string | null;
+  useGlobalProfile?: boolean;
+  useMemories?: boolean;
+  chatBackground?: string | null;
+}
+
+export interface CharacterPreferenceResponse {
+  characterSlug: string;
+  addressAs: string | null;
+  communicationStyle: string | null;
+  responseLength: ResponseLength | null;
+  language: string | null;
+  favoriteTopics: string | null;
+  avoidTopics: string | null;
+  useGlobalProfile: boolean;
+  useMemories: boolean;
+  chatBackground: string | null;
+  scenario: ActiveScenario | null;
+  updatedAt: string | null;
+}
+
+export interface ScenarioOption {
+  id: string;
+  name: string;
+  description: string;
+  emoji: string;
+  gradient: string;
+  available: boolean;
+  custom: boolean;
+}
+
+export interface ConnectionHistory {
+  current: RelationshipResponse;
+  levels: { level: number; status: RelationshipStatus; reachedAt: string }[];
+  conversationStartedAt: string | null;
+  messagesExchanged: number;
+  memoriesSaved: number;
+}
+
+export interface AdminMetrics {
+  registeredUsers: number;
+  activeUsersLast30Days: number;
+  activeSubscriptions: number;
+  packSales: Record<string, Record<string, number>>;
+  extraMessagesSold: number;
+  extraMessagesUsed: number;
+  extraMessagesOutstanding: number;
+  extraImagesSold: number;
+  extraImagesOutstanding: number;
+  confirmedRevenue: Record<string, number>;
+  paymentErrors: Record<string, number>;
+  profilesWithData: number;
+  onboardingCompleted: number;
+  generatedAt: string;
+}
+
+export type AdminPaymentCategory = "PENDING" | "CONFIRMED" | "CANCELLED" | "FAILED" | "REFUNDED";
+
+export interface AdminPaymentRow {
+  provider: string;
+  productType: string;
+  product: string;
+  userId: number | null;
+  userEmail: string | null;
+  amount: number | null;
+  currency: string | null;
+  status: string;
+  category: AdminPaymentCategory;
+  externalId: string | null;
+  benefits: string | null;
+  benefitsDelivered: boolean;
+  issue: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditEntry {
+  id: number;
+  adminUserId: number;
+  adminEmail: string | null;
+  action: string;
+  targetUserId: number | null;
+  details: string | null;
+  createdAt: string;
+}
+
+/** Fecha corta en español para la UI (las fechas del backend llegan sin zona, hora local del servidor). */
+export function formatShortDate(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
+}

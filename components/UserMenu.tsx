@@ -82,6 +82,18 @@ export default function UserMenu({
           <MenuLink href="/dashboard/imagenes" onClick={() => setOpen(false)}>
             Mis imágenes
           </MenuLink>
+          <MenuLink href="/mi-personalidad" onClick={() => setOpen(false)}>
+            Mi personalidad
+          </MenuLink>
+          <MenuLink href="/recuerdos" onClick={() => setOpen(false)}>
+            Mis recuerdos
+          </MenuLink>
+          <MenuLink href="/favoritos" onClick={() => setOpen(false)}>
+            Favoritos
+          </MenuLink>
+          <MenuLink href="/buscar" onClick={() => setOpen(false)}>
+            Buscar en mis chats
+          </MenuLink>
           <div className="my-1 h-px bg-white/8" />
           <button
             onClick={onLogout}

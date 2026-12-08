@@ -24,16 +24,25 @@ function AdjustCreditsForm({ users, onAdjusted }: { users: AdminUserResponse[]; 
   const [userId, setUserId] = useState<number | "">("");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [creditType, setCreditType] = useState<"IMAGE" | "MESSAGE">("IMAGE");
   const [status, setStatus] = useState<"idle" | "saving">("idle");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!token || userId === "" || !amount || !reason.trim() || status === "saving") return;
+    if (!token || userId === "" || !amount || status === "saving") return;
+    // HAREMS 2.0: motivo obligatorio (queda en auditoría con el admin que lo hizo).
+    if (reason.trim().length < 5) {
+      setFeedback("Escribe un motivo de al menos 5 caracteres.");
+      return;
+    }
+    const target = users.find((u) => u.id === Number(userId));
+    const label = creditType === "MESSAGE" ? "mensajes adicionales" : "imágenes adicionales";
+    if (!window.confirm(`¿Aplicar ${Number(amount) > 0 ? "+" : ""}${amount} ${label} a ${target?.email ?? "este usuario"}?`)) return;
     setStatus("saving");
     setFeedback(null);
     try {
-      await api.adjustAdminCredits(token, { userId: Number(userId), amount: Number(amount), reason: reason.trim() });
+      await api.adjustAdminCredits(token, { userId: Number(userId), amount: Number(amount), reason: reason.trim(), creditType });
       setFeedback("Ajuste aplicado.");
       setAmount("");
       setReason("");
@@ -47,11 +56,12 @@ function AdjustCreditsForm({ users, onAdjusted }: { users: AdminUserResponse[]; 
 
   return (
     <form onSubmit={handleSubmit} className="glass rounded-2xl p-5">
-      <h2 className="text-sm font-semibold text-white">Ajustar créditos</h2>
+      <h2 className="text-sm font-semibold text-white">Ajustar saldo adicional</h2>
       <p className="mt-1 text-xs text-slate-500">
-        Cantidad positiva otorga créditos, negativa los descuenta (no puede dejar el balance en negativo).
+        Cantidad positiva otorga, negativa descuenta (nunca deja saldo negativo). El motivo es obligatorio y
+        queda registrado en la auditoría con tu usuario.
       </p>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[1.5fr_0.7fr_1.5fr_auto]">
+      <div className="mt-3 grid gap-3 sm:grid-cols-[1.5fr_0.8fr_0.7fr_1.5fr_auto]">
         <select
           value={userId}
           onChange={(e) => setUserId(e.target.value ? Number(e.target.value) : "")}
@@ -60,9 +70,18 @@ function AdjustCreditsForm({ users, onAdjusted }: { users: AdminUserResponse[]; 
           <option value="">Selecciona un usuario…</option>
           {users.map((u) => (
             <option key={u.id} value={u.id}>
-              {u.email} (créditos extra: {u.imageCredits})
+              {u.email} (img: {u.imageCredits} · msg: {u.messageCredits ?? 0})
             </option>
           ))}
+        </select>
+        <select
+          value={creditType}
+          onChange={(e) => setCreditType(e.target.value as "IMAGE" | "MESSAGE")}
+          aria-label="Tipo de saldo"
+          className="rounded-lg border border-white/10 bg-white/5 p-2 text-sm text-white focus:border-cyan-400/50 focus:outline-none"
+        >
+          <option value="IMAGE">Imágenes</option>
+          <option value="MESSAGE">Mensajes</option>
         </select>
         <input
           type="number"
@@ -72,7 +91,8 @@ function AdjustCreditsForm({ users, onAdjusted }: { users: AdminUserResponse[]; 
           className="rounded-lg border border-white/10 bg-white/5 p-2 text-sm text-white focus:border-cyan-400/50 focus:outline-none"
         />
         <input
-          placeholder="Motivo"
+          placeholder="Motivo (obligatorio)"
+          maxLength={200}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           className="rounded-lg border border-white/10 bg-white/5 p-2 text-sm text-white focus:border-cyan-400/50 focus:outline-none"
@@ -170,6 +190,7 @@ export default function AdminCreditsPage() {
               <tr className="border-b border-white/10 text-left text-slate-400">
                 <th className="pb-2 pr-4">Fecha</th>
                 <th className="pb-2 pr-4">Tipo</th>
+                <th className="pb-2 pr-4">Saldo de</th>
                 <th className="pb-2 pr-4 text-right">Cantidad</th>
                 <th className="pb-2 pr-4 text-right">Saldo</th>
                 <th className="pb-2">Motivo</th>
@@ -182,6 +203,7 @@ export default function AdminCreditsPage() {
                     {new Date(tx.createdAt).toLocaleString("es-MX")}
                   </td>
                   <td className="py-2 pr-4">{typeLabels[tx.type]}</td>
+                  <td className="py-2 pr-4">{tx.creditType === "MESSAGE" ? "Mensajes" : "Imágenes"}</td>
                   <td
                     className={`py-2 pr-4 text-right font-mono font-semibold ${
                       tx.type === "SPEND" || tx.type === "EXPIRE" ? "text-rose-400" : "text-emerald-400"
@@ -198,7 +220,7 @@ export default function AdminCreditsPage() {
               ))}
               {transactions.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-6 text-center text-slate-400">
+                  <td colSpan={6} className="py-6 text-center text-slate-400">
                     Sin transacciones.
                   </td>
                 </tr>

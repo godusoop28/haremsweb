@@ -12,6 +12,9 @@ const links = [
   { href: "/admin/creditos", label: "Créditos" },
   { href: "/admin/imagenes", label: "Imágenes" },
   { href: "/admin/pagos-cripto", label: "Pagos cripto" },
+  { href: "/admin/pagos", label: "Pagos (todos)" },
+  { href: "/admin/metricas", label: "Métricas" },
+  { href: "/admin/auditoria", label: "Auditoría" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

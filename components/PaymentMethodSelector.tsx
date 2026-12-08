@@ -48,6 +48,8 @@ export default function PaymentMethodSelector({
               <span className="block text-sm font-semibold text-white">{m.name}</span>
               <span className="block text-xs text-slate-400">{subtitles[m.id]}</span>
               <span className="mt-1 block text-xs text-slate-500">{m.description}</span>
+              {/* HAREMS 2.0: cómo cobra cada proveedor (pago único vs renovación), según backend. */}
+              {m.renewalInfo && <span className="mt-1 block text-[11px] text-cyan-200/80">{m.renewalInfo}</span>}
             </span>
           </label>
         );

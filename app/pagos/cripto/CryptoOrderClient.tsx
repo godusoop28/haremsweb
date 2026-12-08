@@ -163,7 +163,8 @@ export default function CryptoOrderClient() {
         )}
         <Row label="Importe" value={<span className="font-semibold text-white">{mxn(order.finalAmountMxn)} MXN</span>} />
         {order.durationDays && <Row label="Vigencia" value={`${order.durationDays} días · pago único`} />}
-        {order.credits && <Row label="Créditos" value={`${order.credits}`} />}
+        {order.credits ? <Row label="Imágenes adicionales" value={`${order.credits}`} /> : null}
+        {order.messageCredits ? <Row label="Mensajes adicionales" value={`${order.messageCredits}`} /> : null}
         {order.paymentCurrencySymbol && order.cryptoAmountExpected != null && (
           <Row label="Pago" value={`${order.cryptoAmountExpected} ${order.paymentCurrencySymbol}`} />
         )}

@@ -22,8 +22,11 @@ import {
   type CreditTransactionType,
   type ImageGalleryItemResponse,
   type RelationshipResponse,
+  type CreditBalanceResponse,
+  type PersonaResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
 
 const planLabels: Record<PlanType, string> = {
   FREE: "Gratis",
@@ -75,12 +78,17 @@ function friendlyReason(reason: string): string {
     PLAN_DOWNGRADE_TO_FREE: "Downgrade a Free",
   };
   if (map[reason]) return map[reason];
-  if (reason.startsWith("EXTRA_CREDIT_PURCHASE:")) return "Compra de créditos extra";
+  if (reason.startsWith("EXTRA_CREDIT_PURCHASE:")) return "Compra de paquete";
   if (reason.startsWith("IMAGE_GENERATION_EXTRA_CREDIT:")) return "Imagen generada (crédito extra)";
   if (reason.startsWith("IMAGE_GENERATION:")) return "Imagen generada";
   if (reason.startsWith("IMAGE_BLOCKED_BY_PROVIDER:")) return "Imagen bloqueada (reembolso)";
   if (reason.startsWith("IMAGE_GENERATION_FAILED:")) return "Error de imagen (reembolso)";
   if (reason.startsWith("ADMIN_ADJUST:")) return "Ajuste admin";
+  // HAREMS 2.0
+  if (reason === "CHAT_MESSAGE") return "Mensaje adicional usado";
+  if (reason === "CHAT_REGENERATE") return "Respuesta regenerada";
+  if (reason.startsWith("CHAT_MESSAGE_RETURNED")) return "Mensaje devuelto (no se completó)";
+  if (reason.startsWith("PAYPAL_REFUND:") || reason.startsWith("COINPAYMENTS_REFUND:")) return "Reembolso de paquete";
   return reason;
 }
 
@@ -144,6 +152,8 @@ export default function DashboardClient() {
   const [cancelFeedback, setCancelFeedback] = useState<string | null>(null);
   const [creditHistory, setCreditHistory] = useState<CreditTransactionResponse[]>([]);
   const [recentImages, setRecentImages] = useState<ImageGalleryItemResponse[]>([]);
+  const [balance, setBalance] = useState<CreditBalanceResponse | null>(null);
+  const [persona, setPersona] = useState<PersonaResponse | null>(null);
 
   useEffect(() => {
     if (!authLoading && !token) {
@@ -154,7 +164,12 @@ export default function DashboardClient() {
   const loadSubscription = useCallback(() => {
     if (!token) return;
     api.getSubscription(token).then(setSubscription).catch(() => {});
+    // HAREMS 2.0: saldos separados (plan vs adicionales), siempre desde el backend.
+    api.getCreditBalance(token).then(setBalance).catch(() => {});
   }, [token]);
+
+  // Paridad web/app: al volver a la pestaña se vuelven a pedir plan y saldos.
+  useRefreshOnFocus(loadSubscription);
 
   useEffect(() => {
     loadSubscription();
@@ -170,6 +185,7 @@ export default function DashboardClient() {
         setRelationships(map);
       })
       .catch(() => {});
+    api.getPersona(token).then(setPersona).catch(() => {});
     api.getCreditTransactions(token, 0, 10)
       .then((page) => setCreditHistory(page.content))
       .catch(() => {});
@@ -248,6 +264,32 @@ export default function DashboardClient() {
             </Link>
           )}
         </div>
+
+        {persona && (persona.onboardingStatus === "NOT_STARTED" || persona.onboardingStatus === "IN_PROGRESS") && (
+          <div className="mt-6 glass flex flex-col gap-3 rounded-2xl border border-cyan-400/20 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-white">Personaliza tu experiencia</p>
+              <p className="mt-1 text-xs text-slate-400">Cuéntanos cómo llamarte y qué te gusta. Es opcional y tú decides qué se usa.</p>
+            </div>
+            <Link href="/bienvenida" className="rounded-full border border-cyan-400/40 px-4 py-2 text-center text-xs font-semibold text-cyan-200 hover:bg-cyan-400/10">
+              {persona.onboardingStatus === "IN_PROGRESS" ? "Continuar" : "Empezar"}
+            </Link>
+          </div>
+        )}
+
+        <nav aria-label="Accesos rápidos" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            { href: "/mi-personalidad", label: "Mi personalidad", hint: persona ? `${persona.completionPercent}% completo` : "" },
+            { href: "/recuerdos", label: "Mis recuerdos", hint: "Lo que guardaste" },
+            { href: "/favoritos", label: "Favoritos", hint: "Mensajes con ★" },
+            { href: "/buscar", label: "Buscar", hint: "En todos tus chats" },
+          ].map((l) => (
+            <Link key={l.href} href={l.href} className="glass rounded-2xl p-4 transition-colors hover:border-cyan-400/30">
+              <p className="text-sm font-semibold text-white">{l.label}</p>
+              {l.hint && <p className="mt-0.5 text-xs text-slate-500">{l.hint}</p>}
+            </Link>
+          ))}
+        </nav>
 
         {/* 2. Continuar conversación */}
         <div className="mt-10 glass rounded-2xl p-6">
@@ -329,8 +371,8 @@ export default function DashboardClient() {
           </div>
         )}
 
-        {/* 4. Resumen de uso */}
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {/* 4. Plan y saldos — HAREMS 2.0: el plan y lo comprado aparte se muestran por separado */}
+        <div className="mt-8 grid gap-6 sm:grid-cols-2">
           <StatCard
             label="Plan actual"
             value={planLabels[user.plan]}
@@ -381,26 +423,61 @@ export default function DashboardClient() {
             label="Chicas disponibles"
             value={`${availableCharacters.length} / ${launchedCharacters.length}`}
             accent="purple"
-            icon={
-              <svg className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
-              </svg>
-            }
+            icon={<span aria-hidden className="text-base">♥</span>}
           />
+        </div>
+
+        <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            label="Mensajes del plan"
+            value={
+              balance?.planMessagesLimit != null
+                ? `${balance.planMessagesRemaining ?? 0} / ${balance.planMessagesLimit}`
+                : user.plan === "FREE"
+                  ? "Prueba gratis"
+                  : subscription?.messagesLimitPerPeriod == null && subscription
+                    ? "Sin tope"
+                    : "—"
+            }
+            sublabel={balance?.planMessagesLimit != null ? "Disponibles en este periodo" : undefined}
+            accent="amber"
+            icon={<span aria-hidden className="text-base">💬</span>}
+          >
+            {balance?.messagePeriodResetAt && (
+              <p className="mt-1 text-xs text-slate-500">
+                Se renueva el{" "}
+                {new Date(balance.messagePeriodResetAt).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit" })}
+              </p>
+            )}
+            {user.plan === "FREE" && (
+              <p className="mt-1 text-xs text-slate-500">10 mensajes gratis con Luna y con Hana.</p>
+            )}
+          </StatCard>
 
           <StatCard
-            label={subscription?.imageLimitPeriod === "DAILY" ? "Imágenes disponibles hoy" : "Imágenes disponibles"}
+            label="Mensajes adicionales"
+            value={String(balance?.messageCredits ?? subscription?.messageCredits ?? 0)}
+            sublabel="Comprados aparte · no caducan al renovarse el plan"
+            accent="cyan"
+            icon={<span aria-hidden className="text-base">＋</span>}
+          >
+            {balance && balance.extraMessagesUsableWithCurrentPlan === false && (balance.messageCredits ?? 0) > 0 && (
+              <p className="mt-1 text-xs text-amber-300">Se conservan y se usan con Premium o VIP.</p>
+            )}
+            {balance?.extraMessagesUsableWithCurrentPlan && (
+              <p className="mt-1 text-xs text-slate-500">Se usan solo al agotar los del plan.</p>
+            )}
+          </StatCard>
+
+          <StatCard
+            label={subscription?.imageLimitPeriod === "DAILY" ? "Imágenes del plan (hoy)" : "Imágenes del plan"}
             value={
               subscription
                 ? `${Math.max(0, subscription.imagesLimitPerPeriod - subscription.imagesUsedThisPeriod)} / ${subscription.imagesLimitPerPeriod}`
                 : "—"
             }
             accent="emerald"
-            icon={
-              <svg className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909M3 16.5h.008v.008H3v-.008Zm0 0V18a2.25 2.25 0 0 0 2.25 2.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v10.5Z" />
-              </svg>
-            }
+            icon={<span aria-hidden className="text-base">🖼</span>}
           >
             {subscription && (
               <p className="mt-1 text-xs text-slate-500">
@@ -411,45 +488,19 @@ export default function DashboardClient() {
                     : "Disponible en Premium o VIP"}
               </p>
             )}
-            {subscription && subscription.imageCredits > 0 && (
-              <p className="mt-1 text-xs font-medium text-cyan-400">
-                +{subscription.imageCredits} créditos extra
-              </p>
-            )}
-            {user.plan !== "FREE" && (
-              <Link
-                href="/creditos"
-                className="mt-2 inline-block text-xs text-cyan-300 underline underline-offset-2 hover:text-cyan-200"
-              >
-                Comprar créditos extra →
-              </Link>
-            )}
           </StatCard>
 
           <StatCard
-            label="Mensajes enviados"
-            value={
-              subscription
-                ? subscription.messagesLimitPerPeriod
-                  ? `${subscription.messagesUsed}/${subscription.messagesLimitPerPeriod}`
-                  : String(subscription.messagesUsed)
-                : "—"
-            }
-            accent="amber"
-            icon={
-              <svg className="h-4.5 w-4.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
-              </svg>
-            }
+            label="Imágenes adicionales"
+            value={String(balance?.imageCredits ?? subscription?.imageCredits ?? 0)}
+            sublabel="Compradas aparte"
+            accent="purple"
+            icon={<span aria-hidden className="text-base">＋</span>}
           >
-            {subscription?.messagePeriodResetAt && (
-              <p className="mt-1 text-xs text-slate-500">
-                Se renueva el{" "}
-                {new Date(subscription.messagePeriodResetAt).toLocaleDateString("es-MX", {
-                  day: "2-digit",
-                  month: "2-digit",
-                })}
-              </p>
+            {user.plan !== "FREE" && (
+              <Link href="/creditos" className="mt-2 inline-block text-xs text-cyan-300 underline underline-offset-2 hover:text-cyan-200">
+                Comprar paquete →
+              </Link>
             )}
           </StatCard>
         </div>
@@ -485,13 +536,14 @@ export default function DashboardClient() {
         {/* 5. Créditos */}
         {creditHistory.length > 0 && (
           <div className="mt-8 glass rounded-2xl p-6">
-            <h2 className="text-lg font-semibold text-white">Historial de créditos</h2>
+            <h2 className="text-lg font-semibold text-white">Movimientos de saldo adicional</h2>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-xs text-slate-300">
                 <thead>
                   <tr className="border-b border-white/10 text-left text-slate-400">
                     <th className="pb-2 pr-4">Fecha</th>
                     <th className="pb-2 pr-4">Tipo</th>
+                    <th className="pb-2 pr-4">Saldo de</th>
                     <th className="pb-2 pr-4 text-right">Cantidad</th>
                     <th className="pb-2 pr-4 text-right">Saldo</th>
                     <th className="pb-2">Motivo</th>
@@ -510,6 +562,9 @@ export default function DashboardClient() {
                       </td>
                       <td className="py-2 pr-4">
                         <CreditTypeBadge type={tx.type} />
+                      </td>
+                      <td className="py-2 pr-4 text-slate-400">
+                        {tx.creditType === "MESSAGE" ? "Mensajes" : "Imágenes"}
                       </td>
                       <td className={`py-2 pr-4 text-right font-mono font-semibold ${
                         tx.type === "SPEND" || tx.type === "EXPIRE"

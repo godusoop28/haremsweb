@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Crown, ImagePlus, SendHorizontal, UserRound, Users } from "lucide-react";
+import { Crown, ImagePlus, SendHorizontal, Settings2, UserRound, Users } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import GeneratedImage, { daysUntilExpiration } from "@/components/GeneratedImage";
@@ -12,6 +12,9 @@ import PremiumBadge from "@/components/PremiumBadge";
 import RoleplayText from "@/components/RoleplayText";
 import AiMessageCard from "@/components/AiMessageCard";
 import UpgradeModal from "@/components/UpgradeModal";
+import CharacterSettingsPanel from "@/components/v2/CharacterSettingsPanel";
+import { MemoryEditor } from "@/app/recuerdos/MemoriesClient";
+import { useRefreshOnFocus } from "@/lib/useRefreshOnFocus";
 import {
   characters,
   formatMessageCount,
@@ -34,6 +37,8 @@ import {
   type FreeMessageStatus,
   type ImageLimitPeriod,
   type RelationshipResponse,
+  type ActiveScenario,
+  type ChatResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { trackEvent } from "@/lib/analytics";
@@ -64,6 +69,19 @@ interface Message {
   expiresAt?: string | null;
   adultLevel?: AdultLevel;
   createdAt?: string;
+  // ── HAREMS 2.0 ──
+  /** Id real del backend (permite favorito, recuerdo y regenerar). */
+  id?: number;
+  favorite?: boolean;
+  regenerated?: boolean;
+}
+
+/** Saldos de mensajes que devuelve el backend tras cada envío (plan y adicionales por separado). */
+interface MessageQuota {
+  planLimit: number | null;
+  planRemaining: number | null;
+  messageCredits: number;
+  chargedFrom: string | null;
 }
 
 interface UpgradeModalState {
@@ -164,6 +182,11 @@ export default function ChatClient({ initialId }: { initialId: string }) {
   const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const [upgradeModal, setUpgradeModal] = useState<UpgradeModalState | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  // ── HAREMS 2.0 ──
+  const [quota, setQuota] = useState<MessageQuota | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [scenarios, setScenarios] = useState<Record<string, ActiveScenario | null>>({});
+  const [memoryDraft, setMemoryDraft] = useState<{ messageId: number; text: string } | null>(null);
 
   const character = characters.find((c) => c.id === selectedId)!;
   const remote = remoteCharacters.find((c) => c.slug === selectedId);
@@ -189,9 +212,8 @@ export default function ChatClient({ initialId }: { initialId: string }) {
   }, [searchParams, selectedId]);
 
   // ── Load subscription + conversations index ───────────────────────────────────
-  useEffect(() => {
+  const loadBalances = useCallback(() => {
     if (!token) return;
-
     api
       .getSubscription(token)
       .then((sub) =>
@@ -203,6 +225,26 @@ export default function ChatClient({ initialId }: { initialId: string }) {
         })
       )
       .catch(() => {});
+    api
+      .getCreditBalance(token)
+      .then((b) =>
+        setQuota((q) => ({
+          planLimit: b.planMessagesLimit ?? null,
+          planRemaining: b.planMessagesRemaining ?? null,
+          messageCredits: b.messageCredits ?? 0,
+          chargedFrom: q?.chargedFrom ?? null,
+        }))
+      )
+      .catch(() => {});
+  }, [token]);
+
+  // Paridad web/app: si se consumió o compró algo desde la app, se refleja al volver a la pestaña.
+  useRefreshOnFocus(loadBalances);
+
+  useEffect(() => {
+    if (!token) return;
+
+    loadBalances();
 
     api
       .getConversations(token)
@@ -217,7 +259,7 @@ export default function ChatClient({ initialId }: { initialId: string }) {
       .finally(() => {
         setConversationsLoaded(true);
       });
-  }, [token]);
+  }, [token, loadBalances]);
 
   // ── Load conversation history per character ───────────────────────────────────
   useEffect(() => {
@@ -244,6 +286,9 @@ export default function ChatClient({ initialId }: { initialId: string }) {
           imageUrl: m.messageType === "IMAGE" && m.imageUrl ? m.imageUrl : undefined,
           expiresAt: m.expiresAt,
           createdAt: m.createdAt,
+          id: m.id,
+          favorite: m.favorite ?? false,
+          regenerated: m.regenerated ?? false,
         }));
         setMessagesByChar((prev) => ({
           ...prev,
@@ -257,6 +302,15 @@ export default function ChatClient({ initialId }: { initialId: string }) {
         }));
       });
   }, [token, selectedId, conversationIds, conversationsLoaded, loadedChars, character.greeting]);
+
+  // ── HAREMS 2.0: escenario activo con este personaje ─────────────────────────
+  useEffect(() => {
+    if (!token || scenarios[selectedId] !== undefined) return;
+    api
+      .getCharacterPreferences(token, selectedId)
+      .then((p) => setScenarios((prev) => ({ ...prev, [selectedId]: p.scenario })))
+      .catch(() => setScenarios((prev) => ({ ...prev, [selectedId]: null })));
+  }, [token, selectedId, scenarios]);
 
   // ── Load real connection progress for the selected character ─────────────────
   useEffect(() => {
@@ -316,6 +370,101 @@ export default function ChatClient({ initialId }: { initialId: string }) {
     imageUsage === null || imagesRemainingInPeriod(imageUsage) > 0 || imageUsage.extraCredits > 0;
   const imageEnabled = isPaidUser && characterSupportsImages;
 
+  function applyQuota(response: ChatResponse) {
+    if (response.messageCredits === undefined && response.planMessagesLimit === undefined) return;
+    setQuota({
+      planLimit: response.planMessagesLimit ?? null,
+      planRemaining: response.planMessagesRemaining ?? null,
+      messageCredits: response.messageCredits ?? 0,
+      chargedFrom: response.chargedFrom ?? null,
+    });
+  }
+
+  async function toggleFavorite(charId: string, message: Message) {
+    if (!token || !message.id) return;
+    const next = !message.favorite;
+    const set = (value: boolean) =>
+      setMessagesByChar((prev) => ({
+        ...prev,
+        [charId]: (prev[charId] ?? []).map((m) => (m.id === message.id ? { ...m, favorite: value } : m)),
+      }));
+    set(next);
+    try {
+      if (next) await api.addFavorite(token, message.id);
+      else await api.removeFavorite(token, message.id);
+    } catch (err) {
+      set(!next);
+      appendMessage(charId, { from: "system", text: err instanceof ApiError ? err.message : "No se pudo actualizar el favorito." });
+    }
+  }
+
+  /** Regenera la última respuesta. Avisa ANTES de que consume un mensaje (plan o adicional). */
+  async function regenerateLast(charId: string, message: Message) {
+    if (!token || !message.id || isTyping || sendingRef.current) return;
+    const ok = window.confirm(
+      "Regenerar crea una nueva respuesta y consume 1 mensaje de tu plan (o de tus mensajes adicionales si ya agotaste el plan). La respuesta anterior se reemplaza. ¿Continuar?"
+    );
+    if (!ok) return;
+    sendingRef.current = true;
+    setIsTyping(true);
+    try {
+      const response = await api.regenerateReply(token, {
+        characterSlug: charId,
+        messageId: message.id,
+        clientMessageId: newClientMessageId(),
+      });
+      setMessagesByChar((prev) => ({
+        ...prev,
+        [charId]: (prev[charId] ?? []).map((m) =>
+          m.id === message.id
+            ? { from: "ai", text: response.reply, id: response.aiMessageId ?? undefined, regenerated: true, favorite: false }
+            : m
+        ),
+      }));
+      applyQuota(response);
+      if (response.freeUsage) updateFreeStatus(response.freeUsage);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === MONTHLY_MESSAGE_LIMIT_REACHED) {
+        showMessageLimit(err);
+      } else {
+        appendMessage(charId, {
+          from: "system",
+          text: err instanceof ApiError ? err.message : "No se pudo regenerar. No se descontó ningún mensaje.",
+        });
+      }
+    } finally {
+      sendingRef.current = false;
+      setIsTyping(false);
+    }
+  }
+
+  /** Pantalla de límite: muestra el saldo adicional real y ofrece paquetes (y VIP si aplica). */
+  function showMessageLimit(err: ApiError) {
+    const credits = typeof err.data?.messageCredits === "number" ? (err.data.messageCredits as number) : 0;
+    setQuota((q) => (q ? { ...q, planRemaining: 0, messageCredits: credits } : q));
+    if (user?.plan === "VIP") {
+      setUpgradeModal({
+        title: "Límite mensual alcanzado",
+        message: `${err.message} Mensajes adicionales disponibles: ${credits}.`,
+        benefits: ["Paquetes de imágenes + mensajes adicionales", "Pago único, sin renovación automática", "No caducan al renovarse tu plan"],
+        ctaLabel: "Comprar mensajes adicionales",
+        ctaHref: "/creditos",
+      });
+    } else {
+      setUpgradeModal({
+        title: "Límite mensual alcanzado",
+        message: `${err.message} Mensajes adicionales disponibles: ${credits}.`,
+        benefits: [
+          "Compra un paquete de imágenes + mensajes adicionales (pago único)",
+          `O sube a VIP: hasta ${formatMessageCount(VIP_MESSAGES_PER_PERIOD)} mensajes mensuales (vs. ${formatMessageCount(PREMIUM_MESSAGES_PER_PERIOD)} en Premium)`,
+          `${VIP_IMAGE_CREDIT_DISCOUNT_PERCENT}% de descuento en paquetes con VIP`,
+        ],
+        ctaLabel: "Ver paquetes",
+        ctaHref: "/creditos",
+      });
+    }
+  }
+
   function removeMessage(charId: string, clientId: string) {
     setMessagesByChar((prev) => ({
       ...prev,
@@ -349,11 +498,14 @@ export default function ChatClient({ initialId }: { initialId: string }) {
       setMessagesByChar((prev) => ({
         ...prev,
         [charId]: [
-          ...(prev[charId] ?? []).map((m) => (m.clientId === clientMessageId ? { ...m, clientId: undefined } : m)),
-          { from: "ai", text: response.reply },
+          ...(prev[charId] ?? []).map((m) =>
+            m.clientId === clientMessageId ? { ...m, clientId: undefined, id: response.userMessageId ?? undefined } : m
+          ),
+          { from: "ai", text: response.reply, id: response.aiMessageId ?? undefined },
         ],
       }));
       setConversationIds((prev) => ({ ...prev, [charId]: response.conversationId }));
+      applyQuota(response);
       if (response.freeUsage) {
         updateFreeStatus(response.freeUsage);
         if (response.freeUsage.freeTrialApplies) {
@@ -405,24 +557,9 @@ export default function ChatClient({ initialId }: { initialId: string }) {
         restore();
         // PREMIUM/VIP tienen un tope mensual de cuenta: a Premium le ofrecemos subir a VIP, a VIP
         // (tope) ya no hay a qué subir.
-        if (err.code === MONTHLY_MESSAGE_LIMIT_REACHED && user?.plan === "VIP") {
-          setUpgradeModal({
-            title: "Límite mensual alcanzado",
-            message: err.message,
-            ctaLabel: "Ver mi cuenta",
-            ctaHref: "/dashboard",
-          });
-        } else if (err.code === MONTHLY_MESSAGE_LIMIT_REACHED) {
-          setUpgradeModal({
-            title: "Límite mensual alcanzado",
-            message: err.message,
-            benefits: [
-              `Hasta ${formatMessageCount(VIP_MESSAGES_PER_PERIOD)} mensajes mensuales (vs. ${formatMessageCount(PREMIUM_MESSAGES_PER_PERIOD)} en Premium)`,
-              "Imágenes explícitas incluidas",
-              `${VIP_IMAGE_CREDIT_DISCOUNT_PERCENT}% de descuento en créditos de imagen`,
-            ],
-            ctaLabel: "Mejorar a VIP",
-          });
+        // HAREMS 2.0: el tope solo llega cuando ya no quedan mensajes adicionales.
+        if (err.code === MONTHLY_MESSAGE_LIMIT_REACHED) {
+          showMessageLimit(err);
         } else {
           setUpgradeModal({ title: "Desbloquea esta conversación", message: err.message });
         }
@@ -745,6 +882,17 @@ export default function ChatClient({ initialId }: { initialId: string }) {
               </div>
               <p className="truncate text-xs text-cyan-300/80 sm:text-sm">{character.archetype}</p>
             </div>
+            {!planLocked && (
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                aria-label={`Ajustes de la conversación con ${character.name}`}
+                title="Ajustes de la conversación"
+                className="shrink-0 rounded-full border border-white/10 p-2 text-slate-300 transition-colors hover:border-cyan-400/40 hover:text-white"
+              >
+                <Settings2 className="h-4 w-4" />
+              </button>
+            )}
             {imageEnabled && imageUsage !== null && (
               <div className="hidden shrink-0 flex-col items-end gap-0.5 sm:flex">
                 <span
@@ -776,6 +924,17 @@ export default function ChatClient({ initialId }: { initialId: string }) {
           ref={scrollRef}
           className="scroll-neon min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-4 sm:px-8 sm:py-6"
         >
+          {scenarios[selectedId] && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                className="rounded-full border border-cyan-400/20 bg-cyan-400/5 px-3 py-1 text-[11px] text-cyan-200"
+              >
+                {scenarios[selectedId]!.emoji} Escenario: {scenarios[selectedId]!.name} · cambiar
+              </button>
+            </div>
+          )}
           {messages.map((message, idx) => {
             if (message.from === "system" || message.from === "levelup") {
               return (
@@ -817,6 +976,15 @@ export default function ChatClient({ initialId }: { initialId: string }) {
                   onContinue={
                     isLastMessage && !isTyping && !freeExhausted && !planLocked
                       ? () => sendMessage("*Continúa*")
+                      : undefined
+                  }
+                  favorite={message.favorite}
+                  regenerated={message.regenerated}
+                  onToggleFavorite={message.id ? () => toggleFavorite(selectedId, message) : undefined}
+                  onSaveMemory={message.id ? () => setMemoryDraft({ messageId: message.id!, text: message.text }) : undefined}
+                  onRegenerate={
+                    isLastMessage && message.id && previous?.from === "user" && !isTyping && !freeExhausted && !planLocked
+                      ? () => regenerateLast(selectedId, message)
                       : undefined
                   }
                 />
@@ -1088,6 +1256,23 @@ export default function ChatClient({ initialId }: { initialId: string }) {
             </div>
           ) : (
             <>
+              {!freeTrialActive && quota && quota.planLimit != null && (
+                <div className="mb-2 flex items-center justify-between gap-3 px-1 text-[11px] text-slate-400">
+                  <span className="min-w-0 truncate">
+                    {quota.planRemaining != null && quota.planRemaining > 0
+                      ? `Te quedan ${quota.planRemaining} mensajes del plan`
+                      : quota.messageCredits > 0
+                        ? "Plan agotado · usando mensajes adicionales"
+                        : "Plan agotado este periodo"}
+                    {quota.messageCredits > 0 && ` · ${quota.messageCredits} adicionales`}
+                  </span>
+                  {(quota.planRemaining ?? 0) <= 20 && (
+                    <Link href="/creditos" className="shrink-0 font-semibold text-cyan-300 hover:text-cyan-200">
+                      Paquetes
+                    </Link>
+                  )}
+                </div>
+              )}
               {freeTrialActive && (
                 <div className="mb-2 px-1">
                   <div className="flex items-center justify-between gap-3 text-[11px]">
@@ -1192,6 +1377,32 @@ export default function ChatClient({ initialId }: { initialId: string }) {
           )}
         </div>
       </div>
+
+      {showSettings && token && (
+        <CharacterSettingsPanel
+          token={token}
+          slug={selectedId}
+          characterName={character.name}
+          onClose={() => setShowSettings(false)}
+          onChanged={(p) => setScenarios((prev) => ({ ...prev, [selectedId]: p.scenario }))}
+        />
+      )}
+
+      {memoryDraft && token && (
+        <MemoryEditor
+          token={token}
+          memory={null}
+          defaultCharacter={selectedId}
+          characters={visibleCharacters.map((c) => ({ slug: c.id, name: c.name }))}
+          sourceMessageId={memoryDraft.messageId}
+          initialContent={memoryDraft.text.slice(0, 600)}
+          onClose={() => setMemoryDraft(null)}
+          onSaved={() => {
+            setMemoryDraft(null);
+            appendMessage(selectedId, { from: "system", text: "Recuerdo guardado. Puedes verlo en Mis recuerdos." });
+          }}
+        />
+      )}
 
       {upgradeModal && (
         <UpgradeModal
