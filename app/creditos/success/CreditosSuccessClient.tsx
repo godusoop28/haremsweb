@@ -7,7 +7,7 @@ import { api, ApiError, type CreditPurchaseResponse } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { trackEvent } from "@/lib/analytics";
 
-type State = "capturing" | "completed" | "error" | "needs-login";
+type State = "capturing" | "completed" | "error";
 
 function CreditosSuccessContent() {
   const searchParams = useSearchParams();
@@ -29,10 +29,8 @@ function CreditosSuccessContent() {
     // Espera a que el contexto de auth termine de hidratar antes de decidir.
     if (loading || !orderId) return;
 
-    if (!token) {
-      setState("needs-login");
-      return;
-    }
+    // Sin sesión no se captura: la vista "needs-login" se deriva abajo, sin setState en el efecto.
+    if (!token) return;
 
     if (capturedRef.current) return;
     capturedRef.current = true;
@@ -61,7 +59,9 @@ function CreditosSuccessContent() {
     );
   }
 
-  if (state === "needs-login") {
+  // Derivado (antes era un setState síncrono dentro del efecto: renders en cascada).
+  const needsLogin = !loading && !!orderId && !token;
+  if (needsLogin) {
     return (
       <div className="glass-strong mx-auto w-full max-w-md rounded-2xl p-10 text-center">
         <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-amber-400/20 text-amber-400">

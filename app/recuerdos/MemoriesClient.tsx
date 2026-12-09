@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import ProtectedPage, { Field, Notice, PageHeader, inputClass } from "@/components/v2/ProtectedPage";
 import {
@@ -29,6 +30,18 @@ function Memories({ token }: { token: string }) {
   const [editing, setEditing] = useState<MemoryItem | "new" | null>(null);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [memoryEnabled, setMemoryEnabled] = useState<boolean | null>(null);
+
+  const loadConsent = useCallback(() => {
+    api
+      .getPersona(token)
+      .then((p) => setMemoryEnabled(p.memoryEnabled))
+      .catch(() => setMemoryEnabled(null));
+  }, [token]);
+  useEffect(() => {
+    loadConsent();
+  }, [loadConsent]);
+  useRefreshOnFocus(loadConsent);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -105,6 +118,15 @@ function Memories({ token }: { token: string }) {
         </PageHeader>
 
         {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
+        {memoryEnabled === false && (
+          <Notice kind="info">
+            El permiso para usar recuerdos está desactivado: se conservan aquí, pero los personajes no los usan.{" "}
+            <Link href="/mi-personalidad" className="underline">
+              Actívalo en Mi personalidad
+            </Link>
+            .
+          </Notice>
+        )}
 
         <div className="glass grid gap-3 rounded-2xl p-4 sm:grid-cols-3">
           <select

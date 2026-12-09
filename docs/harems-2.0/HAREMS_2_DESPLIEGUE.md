@@ -1,11 +1,13 @@
 # HAREMS 2.0 — Despliegue
 
-> No desplegar sin autorización expresa. Nada de esto se ha ejecutado en producción.
+> **Render y Vercel despliegan automáticamente cada push a `main`** (verificado 2026-12-08: Vercel
+> registra el despliegue de producción en GitHub; la API de producción ya respondía con los campos de
+> 2.0). Un push a `main` ES un despliegue.
 
 ## Orden
 1. **Respaldo** de la base de producción (`pg_dump -Fc`) y prueba de restauración en otra base.
 2. Revisar `HAREMS_2_PENDIENTES.md` (credenciales, decisiones comerciales).
-3. Merge de `harems-2.0` en `main` de `haremapi` y `haremsweb`: hecho el 2026-12-08.
+3. Push a `main` de `haremapi` y `haremsweb`: hecho el 2026-12-08 (ver `HAREMS_2_RELEASE_FINAL.md`).
 4. **Backend (Render)** primero: es compatible con la web anterior (solo agrega campos).
    - Variables: sin nuevas obligatorias. Mantener `FLYWAY_ENABLED=false`, `JPA_DDL_AUTO=update`,
      `PAYPAL_SUBSCRIPTIONS_ENABLED` sin definir o `true` (planes con PayPal y cripto); si en Render quedó `false`, cambiarla. Confirmar `PAYPAL_PREMIUM_PLAN_ID`/`PAYPAL_VIP_PLAN_ID`/`PAYPAL_TRIAL_PLAN_ID`. Confirmar `JWT_SECRET` fuerte y `AI_PROVIDER=OPENROUTER`.

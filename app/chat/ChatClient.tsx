@@ -138,6 +138,8 @@ function freeTrialText(status: FreeMessageStatus, firstName: string): string {
   return `Te quedan ${status.remaining} mensajes gratis con ${firstName}`;
 }
 const CUSTOM = "Personalizada";
+// Catálogo estático del módulo: calcularlo fuera del componente lo hace estable entre renders.
+const visibleCharacters = characters.filter((c) => !c.comingSoon);
 
 export default function ChatClient({ initialId }: { initialId: string }) {
   const { user, token, loading: authLoading } = useAuth();
@@ -145,7 +147,6 @@ export default function ChatClient({ initialId }: { initialId: string }) {
   const searchParams = useSearchParams();
   const remoteCharacters = useRemoteCharacters();
 
-  const visibleCharacters = characters.filter((c) => !c.comingSoon);
   const initialCharacter = characters.find((c) => c.id === initialId) ?? characters[0];
   const [selectedId, setSelectedId] = useState(initialCharacter.id);
   const [messagesByChar, setMessagesByChar] = useState<Record<string, Message[]>>({});

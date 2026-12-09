@@ -345,7 +345,14 @@ export interface PricedCreditPackage {
   available?: boolean;
 }
 
-export type CreditPurchaseStatus = "CREATED" | "APPROVED" | "COMPLETED" | "FAILED" | "CANCELLED" | "REFUNDED";
+export type CreditPurchaseStatus =
+  | "CREATED"
+  | "APPROVED"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED"
+  | "REFUNDED"
+  | "PARTIALLY_REFUNDED";
 
 export interface CreditPurchaseResponse {
   id: number;
@@ -546,7 +553,8 @@ export type PaymentStatus =
   | "PAST_DUE"
   | "EXPIRED"
   | "FAILED"
-  | "REFUNDED";
+  | "REFUNDED"
+  | "PARTIALLY_REFUNDED";
 
 export interface AdminMessageUsageResponse {
   userId: number;

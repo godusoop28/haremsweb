@@ -32,6 +32,7 @@ const paymentStatusLabels: Record<PaymentStatus, string> = {
   EXPIRED: "Expirado",
   FAILED: "Fallido",
   REFUNDED: "Reembolsado",
+  PARTIALLY_REFUNDED: "Reembolso parcial",
 };
 
 function StatCard({ label, value, sublabel }: { label: string; value: string; sublabel?: string }) {

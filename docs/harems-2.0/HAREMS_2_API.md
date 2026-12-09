@@ -45,7 +45,7 @@ Errores: `NOT_REGENERABLE`, `NOT_LAST_REPLY` (409), `ALREADY_REGENERATED` (409),
 GET `/relationships/{slug}/history` → `{current, levels:[{level,status,reachedAt}], conversationStartedAt, messagesExchanged, memoriesSaved}`.
 
 ### Admin (rol ADMIN)
-GET `/admin/metrics` · GET `/admin/payments?category=PENDING|CONFIRMED|CANCELLED|FAILED|REFUNDED` · GET `/admin/audit`.
+GET `/admin/metrics` (incluye `paymentErrors.paypalSubscriptionsNeedsReview` y `paypalPackagesPartiallyRefunded`) · GET `/admin/payments?category=PENDING|CONFIRMED|CANCELLED|FAILED|REFUNDED&provider=PAYPAL|COINPAYMENTS&limit=&offset=` (paginación por `offset`; REFUNDED incluye PARTIALLY_REFUNDED; `issue` muestra "REVISAR: …" en suscripciones con conflicto) · GET `/admin/audit?userId=&page=&size=`.
 
 ## Endpoints existentes modificados
 - `POST /chat/send`: `ChatResponse` agrega `userMessageId, aiMessageId, chargedFrom (PLAN|EXTRA|FREE_TRIAL|UNMETERED|NOT_CHARGED|DUPLICATE), planMessagesLimit, planMessagesUsed, planMessagesRemaining, messageCredits`. Nuevo `MESSAGE_IN_PROGRESS` (409) si el mismo `clientMessageId` sigue en curso; reenviar uno ya confirmado devuelve `DUPLICATE` sin cobrar. `MONTHLY_MESSAGE_LIMIT_REACHED` (403) solo cuando tampoco quedan adicionales, con `messageCredits` en el cuerpo. `AI_UNAVAILABLE`: no se cobra.
@@ -53,7 +53,8 @@ GET `/admin/metrics` · GET `/admin/payments?category=PENDING|CONFIRMED|CANCELLE
 - `GET /credits/balance`: `imageCredits, messageCredits, planMessagesLimit/Used/Remaining, messagePeriodResetAt, planImagesLimit/Used/Remaining, imagePeriodResetAt, extraMessagesUsableWithCurrentPlan`.
 - `GET /credits/packages`: agrega `name, images, messages, currency, discountPercent, discountAmountMxn, available`.
 - `GET /credits/transactions/me?creditType=IMAGE|MESSAGE`: cada movimiento con `creditType`, `reference`.
-- Compras (`CreditPurchaseResponse`, CoinPayments): `messageCredits`, `benefitsDelivered`; estado `REFUNDED`.
+- Compras (`CreditPurchaseResponse`, CoinPayments): `messageCredits`, `benefitsDelivered`; estados `REFUNDED` y `PARTIALLY_REFUNDED`.
+- Webhook PayPal `PAYMENT.CAPTURE.REFUNDED`: usa `amount.value`/`currency_code` del reembolso (parcial o total).
 - `GET /payments/methods`: `paymentType, renewalInfo, availability, unavailableReason`; PayPal solo si está configurado.
 - `GET /subscriptions/me`: `messageCredits`, `paymentMethod`, `nextRenewalAt`.
 - `POST /admin/credits/adjust`: `{userId, amount (≠0), creditType IMAGE|MESSAGE, reason (obligatorio)}`; registra admin y saldo antes/después; 400 si deja negativo.

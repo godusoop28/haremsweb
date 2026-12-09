@@ -19,7 +19,10 @@ verdad: ningún cliente calcula precios, beneficios ni saldos.
 | Escenarios | ✅ | ✅ (banner + terminar) | ✅ | BD | ídem | humo |
 | Historial de conexión | ✅ | ✅ | ✅ | BD | — | humo |
 | Admin: ajuste imágenes/mensajes con motivo | ✅ | ✅ | ✅ auditado | BD | — | humo |
-| Admin: métricas, pagos por estado, auditoría | ✅ | ❌ solo web | ✅ | BD | — | humo |
+| Admin: métricas, pagos (estado + proveedor, paginación), auditoría (paginada) | ✅ | ✅ pestañas Pagos / Métricas / Auditoría | ✅ | BD | al abrir / deslizar para recargar | humo (API) + pruebas de modelos |
+| Admin: historial de movimientos de créditos con filtros y páginas | ✅ | ✅ | ✅ | BD | — | humo |
+| Formato de chat (acciones / diálogo) | ✅ | ✅ (`roleplay_text.dart`) | — | — | — | 7 pruebas Dart con los casos de la web |
+| Permiso de memoria apagado: aviso en Mis recuerdos | ✅ | ✅ | ✅ | BD | al volver | compilación |
 | Preferencias visuales (`/me/persona/ui`) | ✅ | ❌ (la app tiene sus propios temas) | ✅ | BD | — | — |
 | Compra con CoinPayments | ✅ | ❌ (no se agregó: reglas de tienda) | ✅ | BD | — | unit |
 
@@ -34,8 +37,12 @@ F. Recuerdo borrado en móvil → la web no lo muestra y queda inactivo para la 
 G. 10 envíos web + 10 móvil simultáneos con 5 adicionales → exactamente 5 cobrados, saldo 0, sin reservas colgadas.
 H. Preferencia guardada desde móvil → la ve la web y está en BD (el backend la usa para cualquier dispositivo).
 
+## Excepciones por canal de distribución
+- Compra con CoinPayments solo en web (no se agregó a la app por reglas de tienda).
+- Preferencias visuales web (`/me/persona/ui`): la app tiene su propio tema.
+
 ## Limitaciones reales
-- La UI móvil no se probó en emulador/dispositivo en esta sesión (se verificó con `flutter analyze`,
+- La UI móvil no se probó en emulador/dispositivo (se verificó con `flutter analyze`,
   24 pruebas y el script de paridad sobre la capa de datos real de la app).
 - La UI web no se recorrió en navegador (compila, `tsc` limpio, `next build` OK, humo de API OK).
 - Sin tiempo real (SSE/WebSockets): los cambios de otro dispositivo aparecen al volver a la

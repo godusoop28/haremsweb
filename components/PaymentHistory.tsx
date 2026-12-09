@@ -18,6 +18,7 @@ const statusLabels: Record<string, string> = {
   EXPIRED: "Expirado",
   UNDERPAID: "Pago incompleto",
   REFUNDED: "Reembolsado",
+  PARTIALLY_REFUNDED: "Reembolso parcial",
   FAILED: "Fallido",
   CANCELLED: "Cancelado",
   // PayPal

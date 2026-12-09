@@ -23,14 +23,27 @@ Producción usa `ddl-auto=update`: Hibernate crea tablas/columnas nuevas al arra
 **no** lo crea Hibernate: aplicarlo con V3 manualmente (es idempotente) si se quiere acelerar la búsqueda.
 
 ## Flyway (preparado, desactivado)
-- `V1__baseline_schema.sql`: esquema completo previo a 2.0 (de `pg_dump` del esquema de Hibernate).
+- `V1__baseline_schema.sql`: esquema completo **tal como lo genera Hibernate con las entidades de 2.0** (no el esquema previo a 2.0). Solo para instalaciones vacías.
 - `V2__harems_2_0.sql`: delta idempotente (`IF NOT EXISTS`, `to_regclass`).
 - `V3__search_trigram_index.sql`.
+- `V4__memory_consent_default_off.sql`: `memory_enabled=false` donde `consent_updated_at IS NULL` (el usuario nunca decidió). Lo mismo hace `ConsentDefaultsPatch` al arrancar con `ddl-auto=update`.
+- `V5__refunds_and_billing_review.sql`: `credit_purchases.refunded_amount`, estado `PARTIALLY_REFUNDED`, `payments.needs_review`/`review_reason`.
 
-Validado en local: base vacía → V1–V3 aplicadas + `ddl-auto=validate` arranca OK (repetido tras el
-último cambio de V3); base "legada" (sin lo de 2.0) con baseline 1 → V2+V3 aplicadas + validate OK;
-re-ejecutar V2/V3 a mano no cambia nada.
+Validado en local (2026-12-08, PostgreSQL 16 desechable):
+1. Base vacía → V1–V5 aplicadas + `ddl-auto=validate` → arranca.
+2. Camino real de producción: esquema **generado por el código previo a 2.0** (ad544f6) con datos
+   (usuario PREMIUM con 7 imágenes y 300 mensajes usados, compra extra_10, conversación) → arranque de
+   2.0 en `update` (como Render hoy) → filas de perfil con el defecto viejo → arranque con Flyway
+   `baseline 1` + `validate` → V2–V5 aplicadas, arranca; imágenes, plan, contador, mensajes y compra
+   intactos; `message_credits=0`; V4 apagó la memoria solo del perfil sin consentimiento expreso y
+   conservó el expreso; índice trigram creado; estado `PARTIALLY_REFUNDED` aceptado por el CHECK.
+3. Se detectó y corrigió un V5 duplicado que quedaba en `target/` tras renombrarlo (Flyway lo
+   rechaza: siempre compilar con `clean`).
 
+**Estrategia gradual**: (1) desplegar 2.0 con `update` (ya ocurre); (2) `pg_dump --schema-only` de
+producción y diff contra un esquema generado por V1–V5 en base vacía; (3) solo si coinciden (salvo
+diferencias explicadas), `FLYWAY_ENABLED=true` + baseline 1 + `JPA_DDL_AUTO=validate`; (4) en adelante
+todo cambio de esquema como migración nueva.
 **En producción no hacer baseline sin antes comparar el esquema real con V1** (`pg_dump --schema-only`
 y diff). Si coinciden: `FLYWAY_ENABLED=true FLYWAY_BASELINE_ON_MIGRATE=true FLYWAY_BASELINE_VERSION=1`.
 

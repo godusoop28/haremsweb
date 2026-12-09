@@ -15,6 +15,8 @@ cómo conversar y permisos. Puedes **Omitir por ahora** y retomarla después, en
 - Elige si es solo para ese personaje o global, y si se usa en conversaciones.
 - **Mis recuerdos**: buscar, filtrar, editar o borrar (uno, por personaje o todos). Lo borrado deja de usarse.
 - No guardes contraseñas, datos bancarios ni documentos: el sistema los rechaza.
+- Para que los personajes usen tus recuerdos, activa **Usar los recuerdos que yo guarde** en Mi
+  personalidad (viene apagado). Si está apagado, la pantalla de recuerdos te lo indica.
 
 ## Favoritos y búsqueda
 - Marca un mensaje con la estrella (web) o desde el menú del mensaje (app). Lista en **Favoritos**.
@@ -31,11 +33,13 @@ Botón de ajustes en el encabezado del chat: cómo te llama, largo de respuestas
 ## Paquetes adicionales
 - **Pack 1**: 10 imágenes + 50 mensajes, $59 MXN. **Pack 2**: 20 imágenes + 120 mensajes, $99 MXN.
   VIP: 15 % de descuento.
-- Pago único, sin renovación. Se suman a tu saldo y no caducan al renovarse el plan.
+- Pago único (PayPal o criptomonedas), sin renovación. Los planes se pagan con PayPal (renovación automática) o con criptomonedas (pago único, renuevas manualmente). Se suman a tu saldo y no caducan al renovarse el plan.
 - Los mensajes adicionales se usan solo cuando agotas los de tu plan Premium o VIP.
 - Tu panel muestra por separado: mensajes del plan, mensajes adicionales, imágenes del plan e
   imágenes adicionales.
 
 ## Administración
 **Admin → Créditos**: elige usuario, tipo (imágenes o mensajes), cantidad (+/−) y un motivo
-obligatorio; confirma. Queda registrado con tu usuario. Web además: **Pagos**, **Métricas**, **Auditoría**.
+obligatorio; confirma. Queda registrado con tu usuario. En web y en la app: **Pagos** (filtros por
+estado y proveedor, "Cargar más"), **Métricas** y **Auditoría**. Los pagos marcados "REVISAR" (reembolso
+parcial, conflicto de suscripción) requieren tu decisión; el sistema no cancela ni cobra solo.
