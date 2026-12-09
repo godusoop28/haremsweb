@@ -43,7 +43,7 @@ Humo 44/44 y `tool/parity_check.dart` 17/17 (casos A–H) — capa de API/datos,
 separada de la librería (no un reexport); los widgets de paquetes de terceros seguirían en la librería
 vieja y leerían otro `Theme`, además de exigir subir el SDK de Dart. Sin pruebas visuales no es seguro.
 `dart fix --apply` trae la migración automática cuando se decida.
-`flutter test`: **36/36 OK** (nuevas: 7 de formato de roleplay idénticas a la web, 2 de modelos admin).
+`flutter test`: **33/33 OK** (incluye 7 de formato de roleplay idénticas a la web y 2 de modelos admin; el informe anterior decía 36 por error).
 
 ## NO ejecutado (limitaciones reales)
 - **Pruebas visuales en navegador y en emulador/dispositivo**: no realizadas. El backend y PostgreSQL

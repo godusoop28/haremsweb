@@ -30,7 +30,7 @@ verdad: ningún cliente calcula precios, beneficios ni saldos.
 A. Pack 2 acreditado → móvil ve 20 imágenes y 120 mensajes. *En local se acreditó por ajuste admin;
 la entrega real tras pago PayPal/CoinPayments está cubierta por pruebas unitarias.*
 B. 20 mensajes desde móvil con plan agotado → los 20 cobrados de adicionales; la web ve 100.
-C. Bio desde web → visible en móvil (y guardar desde móvil no borra el avatar elegido en web).
+C. Bio desde web → visible en móvil (y guardar desde móvil no borra la zona horaria elegida en web).
 D. Recuerdo desde móvil → la web lo encuentra (búsqueda sin acentos).
 E. Favorito desde web → aparece en la lista móvil y como favorito en el chat móvil.
 F. Recuerdo borrado en móvil → la web no lo muestra y queda inactivo para la IA.

@@ -1191,8 +1191,6 @@ export interface UiPreferences {
 export interface PersonaFields {
   preferredName: string | null;
   nickname: string | null;
-  avatarPreset: string | null;
-  avatarUrl: string | null;
   bio: string | null;
   occupation: string | null;
   interests: string[];
@@ -1229,7 +1227,6 @@ export interface PersonaOptions {
   personalityTraits: OptionItem[];
   interests: OptionItem[];
   communicationStyles: OptionItem[];
-  avatarPresets: OptionItem[];
   languages: string[];
   chatBackgrounds: string[];
   textSizes: string[];

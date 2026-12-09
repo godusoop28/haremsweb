@@ -2,7 +2,8 @@
 
 ## Mi personalidad
 1. Web: menú de usuario → **Mi personalidad**. App: **Perfil → Mi personalidad**.
-2. Llena lo que quieras (todo es opcional) y pulsa **Guardar**.
+2. Cuéntales cómo eres: nombre o apodo, personalidad, gustos, pasatiempos y temas favoritos (todo es
+   opcional). No se pide foto, avatar ni aspecto físico. Pulsa **Guardar**.
 3. Decide los permisos: **Permitir que los personajes usen mi perfil** y **Usar los recuerdos que yo
    guarde**. Ambos vienen apagados. Puedes borrar un campo o todo el perfil cuando quieras.
 

@@ -29,7 +29,7 @@ personaje; historial de conexión; regenerar con aviso; dashboard con saldos sep
 
 ## Pruebas reales
 Backend 642/642 (incluye IT de concurrencia contra PostgreSQL real) · imágenes 344/344 · web tsc,
-ESLint 0/0, build OK · Flutter analyze 0 errores/avisos (48 info de deprecación del SDK) y 36/36 ·
+ESLint 0/0, build OK · Flutter analyze 0 errores/avisos (48 info de deprecación del SDK) y 33/33 ·
 migraciones: base vacía V1–V5 y camino real desde el esquema previo a 2.0 con datos, ambos OK.
 Simulado: cliente PayPal/CoinPayments en pruebas. Real: PostgreSQL, candados, migraciones.
 

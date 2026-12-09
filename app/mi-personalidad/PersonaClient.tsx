@@ -29,7 +29,7 @@ const TEXT_FIELDS: { key: keyof PersonaFields; label: string; max: number; multi
   { key: "occupation", label: "Ocupación", max: 100 },
   { key: "bio", label: "Sobre ti", max: 500, multiline: true },
   { key: "hobbies", label: "Pasatiempos", max: 300, multiline: true },
-  { key: "personalityDescription", label: "Descríbete con tus palabras", max: 400, multiline: true },
+  { key: "personalityDescription", label: "Tu forma de ser", max: 400, multiline: true, hint: "Cómo eres por dentro, no tu aspecto físico." },
   { key: "favoriteTopics", label: "Temas favoritos", max: 300, multiline: true },
   { key: "avoidTopics", label: "Temas que prefieres evitar", max: 300, multiline: true },
   { key: "additionalInfo", label: "Información adicional", max: 500, multiline: true },
@@ -39,8 +39,6 @@ function toForm(p: PersonaResponse): PersonaFields {
   return {
     preferredName: p.preferredName,
     nickname: p.nickname,
-    avatarPreset: p.avatarPreset,
-    avatarUrl: p.avatarUrl,
     bio: p.bio,
     occupation: p.occupation,
     interests: p.interests ?? [],
@@ -199,20 +197,10 @@ function PersonaEditor({ token }: { token: string }) {
         <div className="glass rounded-2xl p-6 space-y-5">
           <h2 className="text-lg font-semibold text-white">Sobre ti</h2>
 
-          {options && (
-            <Field label="Avatar">
-              <div className="flex flex-wrap gap-2">
-                <Chip selected={!form.avatarPreset} onClick={() => set("avatarPreset", null)}>
-                  Sin avatar
-                </Chip>
-                {options.avatarPresets.map((a) => (
-                  <Chip key={a.id} selected={form.avatarPreset === a.id} onClick={() => set("avatarPreset", a.id)}>
-                    {a.label}
-                  </Chip>
-                ))}
-              </div>
-            </Field>
-          )}
+          <p className="text-sm text-white/55">
+            Cuéntales cómo eres por dentro: tu personalidad, tus gustos y de qué te gusta hablar. Aquí no
+            se pide tu aspecto físico.
+          </p>
 
           <div className="grid gap-4 sm:grid-cols-2">
             {TEXT_FIELDS.filter((f) => !f.multiline).map((f) => (

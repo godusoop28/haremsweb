@@ -216,8 +216,6 @@ function personaToRequest(p: PersonaResponse): PersonaRequest {
   return {
     preferredName: p.preferredName,
     nickname: p.nickname,
-    avatarPreset: p.avatarPreset,
-    avatarUrl: p.avatarUrl,
     bio: p.bio,
     occupation: p.occupation,
     interests: p.interests,

@@ -16,7 +16,7 @@ cuerpo `{ "message": "...", "code": "..." }`. Cada usuario solo accede a sus dat
 | PUT | `/me/persona/ui` | Preferencias visuales (web). |
 | GET | `/me/persona/options` | Catálogos válidos. |
 
-Errores: `INVALID_OPTION`, `TOO_MANY_INTERESTS`, `UNKNOWN_FIELD`, `INVALID_TIMEZONE`, `INVALID_PRONOUNS`, `INVALID_AVATAR_URL`.
+Errores: `INVALID_OPTION`, `TOO_MANY_INTERESTS`, `UNKNOWN_FIELD`, `INVALID_TIMEZONE`, `INVALID_PRONOUNS`. (`avatarPreset`, `avatarUrl` y `options.avatarPresets` se retiraron el 2026-12-09: el perfil solo describe personalidad y gustos.)
 
 ### Recuerdos — `/me/memories`
 GET (`character`, `globalOnly`, `type`, `q`, `page`, `size`) → `{items,total,page,size}` · POST · PUT `/{id}` ·
